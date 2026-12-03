@@ -326,6 +326,63 @@ class ApiIntegrationTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    // ---------- monthly take-home ----------
+
+    MvcResult putUpdate(Session s, String jsonBody) throws Exception {
+        return mvc.perform(put("/api/auth/update").header("Authorization", bearer(s))
+                .contentType(MediaType.APPLICATION_JSON).content(jsonBody)).andReturn();
+    }
+
+    @Test
+    void monthlyTakeHomeCanBeSetReadClearedAndIsPerUser() throws Exception {
+        Session a = signup(uniqueEmail());
+        Session b = signup(uniqueEmail());
+
+        mvc.perform(get("/api/auth/me").header("Authorization", bearer(a)))
+                .andExpect(jsonPath("$.monthlyTakeHome").value(org.hamcrest.Matchers.nullValue()));
+
+        assertEquals(200, putUpdate(a, "{\"monthlyTakeHome\":4250.5}").getResponse().getStatus());
+        mvc.perform(get("/api/auth/me").header("Authorization", bearer(a)))
+                .andExpect(jsonPath("$.monthlyTakeHome").value(4250.5));
+        mvc.perform(get("/api/auth/me").header("Authorization", bearer(b)))
+                .andExpect(jsonPath("$.monthlyTakeHome").value(org.hamcrest.Matchers.nullValue()));
+
+        // Name-only update leaves it alone; take-home-only update leaves the name alone.
+        assertEquals(200, putUpdate(a, "{\"name\":\"Renamed User\"}").getResponse().getStatus());
+        mvc.perform(get("/api/auth/me").header("Authorization", bearer(a)))
+                .andExpect(jsonPath("$.monthlyTakeHome").value(4250.5))
+                .andExpect(jsonPath("$.name").value("Renamed User"));
+
+        // 0 clears, and so does an explicit null.
+        assertEquals(200, putUpdate(a, "{\"monthlyTakeHome\":0}").getResponse().getStatus());
+        mvc.perform(get("/api/auth/me").header("Authorization", bearer(a)))
+                .andExpect(jsonPath("$.monthlyTakeHome").value(org.hamcrest.Matchers.nullValue()));
+        putUpdate(a, "{\"monthlyTakeHome\":100}");
+        assertEquals(200, putUpdate(a, "{\"monthlyTakeHome\":null}").getResponse().getStatus());
+        mvc.perform(get("/api/auth/me").header("Authorization", bearer(a)))
+                .andExpect(jsonPath("$.monthlyTakeHome").value(org.hamcrest.Matchers.nullValue()));
+    }
+
+    @Test
+    void monthlyTakeHomeRejectsInvalidValues() throws Exception {
+        Session a = signup(uniqueEmail());
+        for (String bad : new String[]{"-1", "10000000.01", "12.345", "99999999999"}) {
+            MvcResult r = putUpdate(a, "{\"monthlyTakeHome\":" + bad + "}");
+            assertEquals(400, r.getResponse().getStatus(), bad);
+            assertTrue(body(r).get("fieldErrors").has("monthlyTakeHome"), bad);
+        }
+        MvcResult r = putUpdate(a, "{\"monthlyTakeHome\":\"abc\"}");
+        assertEquals(400, r.getResponse().getStatus());
+        assertEquals(200, putUpdate(a, "{\"monthlyTakeHome\":10000000}").getResponse().getStatus());
+    }
+
+    @Test
+    void monthlyTakeHomeRequiresAuthentication() throws Exception {
+        mvc.perform(put("/api/auth/update").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"monthlyTakeHome\":1000}"))
+                .andExpect(status().isUnauthorized());
+    }
+
     // ---------- expenses ----------
 
     @Test

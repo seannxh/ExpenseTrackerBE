@@ -30,8 +30,8 @@ Public unless noted. Protected endpoints need `Authorization: Bearer <accessToke
 | POST | `/auth/login` | `{email, password}` | `{token, accessToken, refreshToken}` |
 | POST | `/auth/refresh` | `{refreshToken}` | `{token, accessToken, refreshToken}` (same refresh token echoed back) |
 | POST | `/auth/logout` | `{refreshToken?, allDevices?}` | `{message}`. Revokes that refresh token; `allDevices:true` plus a bearer token revokes every session |
-| GET | `/auth/me` (protected) | | `{id, name, email, avatarUrl, oauthUser, createdAt}` |
-| PUT | `/auth/update` (protected) | `{name?, password?, currentPassword?}` | `{message}`. Changing `password` requires `currentPassword` |
+| GET | `/auth/me` (protected) | | `{id, name, email, avatarUrl, oauthUser, createdAt, monthlyTakeHome}` (`monthlyTakeHome` is a number or `null`) |
+| PUT | `/auth/update` (protected) | `{name?, password?, currentPassword?, monthlyTakeHome?}` | `{message}`. Changing `password` requires `currentPassword`. `monthlyTakeHome`: 0 to 10,000,000 with at most 2 decimals; `0` or `null` clears it; omit to leave unchanged; needs no `currentPassword` |
 | POST | `/auth/change-password` (protected) | `{currentPassword, newPassword}` | `{message}`. Signs out all other sessions |
 | POST | `/auth/forgot-password` | `{email}` | always `{message}` (never reveals whether the email exists) |
 | POST | `/auth/reset-password` | `{token, newPassword}` | `{message}`. Token is single-use and expires (default 30 min) |

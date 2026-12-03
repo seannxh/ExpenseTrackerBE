@@ -22,6 +22,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -209,6 +211,11 @@ public class AuthServiceImplement implements AuthService {
 
         if (request.getName() != null && !request.getName().isBlank()) {
             user.setName(request.getName().trim());
+        }
+
+        if (request.isMonthlyTakeHomeProvided()) {
+            BigDecimal v = request.getMonthlyTakeHome();
+            user.setMonthlyTakeHome(v == null || v.signum() == 0 ? null : v.setScale(2, RoundingMode.UNNECESSARY));
         }
 
         if (request.getPassword() != null && !request.getPassword().isBlank()) {

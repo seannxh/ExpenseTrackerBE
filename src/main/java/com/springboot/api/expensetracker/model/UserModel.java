@@ -7,6 +7,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import javax.persistence.*;
+import java.math.BigDecimal;
 import java.time.Instant;
 
 @Getter
@@ -35,6 +36,10 @@ public class UserModel {
     private String avatarUrl;
 
     private Instant createdAt;
+
+    // Null means "not set"; existing rows load with null.
+    @Column(precision = 12, scale = 2)
+    private BigDecimal monthlyTakeHome;
 
     // Boxed so rows created before these columns existed (NULL) still load.
     @JsonIgnore

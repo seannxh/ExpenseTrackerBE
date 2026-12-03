@@ -3,7 +3,12 @@ package com.springboot.api.expensetracker.model;
 import lombok.Getter;
 import lombok.Setter;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import javax.validation.constraints.DecimalMax;
+import javax.validation.constraints.DecimalMin;
+import javax.validation.constraints.Digits;
 import javax.validation.constraints.Size;
+import java.math.BigDecimal;
 
 @Getter
 @Setter
@@ -17,6 +22,21 @@ public class UpdateUserModel {
 
     @Size(max = 200, message = "Password is too long")
     private String currentPassword;
+
+    // Optional. 0 or null clears it. Absent from the JSON means "leave unchanged" (see monthlyTakeHomeProvided).
+    @DecimalMin(value = "0", message = "Monthly take-home must be between 0 and 10,000,000")
+    @DecimalMax(value = "10000000", message = "Monthly take-home must be between 0 and 10,000,000")
+    @Digits(integer = 8, fraction = 2, message = "Monthly take-home can have at most 2 decimal places")
+    private BigDecimal monthlyTakeHome;
+
+    @JsonIgnore
+    private boolean monthlyTakeHomeProvided;
+
+    // Jackson only calls this when the key is present, so explicit null can be told apart from absent.
+    public void setMonthlyTakeHome(BigDecimal value) {
+        this.monthlyTakeHome = value;
+        this.monthlyTakeHomeProvided = true;
+    }
 
     // Accepted for backward compatibility but ignored: the email is the account identity.
     private String email;
