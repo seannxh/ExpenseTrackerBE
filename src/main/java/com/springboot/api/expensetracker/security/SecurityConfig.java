@@ -1,6 +1,9 @@
 package com.springboot.api.expensetracker.security;
 
-import lombok.AllArgsConstructor;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.springboot.api.expensetracker.exception.ApiError;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -10,36 +13,46 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
-import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
-import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-import javax.crypto.spec.SecretKeySpec;
-import java.util.List;
+import java.time.Duration;
+import java.util.Map;
 
 @Configuration
-@AllArgsConstructor
 @EnableWebSecurity
 public class SecurityConfig {
 
     private final CustomOAuth2SuccessHandler successHandler;
     private final JwtUtils jwtUtils;
+    private final ObjectMapper objectMapper;
+    private final String frontendUrl;
+    private final String oauthFailurePath;
+    private final int authLimit;
+    private final int resetLimit;
+    private final int chatLimit;
 
-    @Bean
-    public JwtAuthenticationFilter jwtAuthenticationFilter() {
-        return new JwtAuthenticationFilter(jwtUtils);
-    }
-
-    @Bean
-    public JwtDecoder jwtDecoder() {
-        SecretKeySpec key = (SecretKeySpec) jwtUtils.getKey();
-        return NimbusJwtDecoder.withSecretKey(key).build();
+    public SecurityConfig(CustomOAuth2SuccessHandler successHandler,
+                          JwtUtils jwtUtils,
+                          ObjectMapper objectMapper,
+                          @Value("${app.frontend.url}") String frontendUrl,
+                          @Value("${app.frontend.oauth2-failure-path:/login?error=oauth}") String oauthFailurePath,
+                          @Value("${app.security.rate-limit.auth-per-minute:10}") int authLimit,
+                          @Value("${app.security.rate-limit.reset-per-minute:5}") int resetLimit,
+                          @Value("${app.security.rate-limit.chat-per-minute:20}") int chatLimit) {
+        this.successHandler = successHandler;
+        this.jwtUtils = jwtUtils;
+        this.objectMapper = objectMapper;
+        this.frontendUrl = frontendUrl.replaceAll("/+$", "");
+        this.oauthFailurePath = oauthFailurePath;
+        this.authLimit = authLimit;
+        this.resetLimit = resetLimit;
+        this.chatLimit = chatLimit;
     }
 
     @Bean
@@ -48,72 +61,64 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http,
+                                                   @Qualifier("corsConfigurationSource") CorsConfigurationSource cors) throws Exception {
+        // Filters are created here (not as @Beans) so Boot does not also register them as servlet filters.
+        JwtAuthenticationFilter jwtFilter = new JwtAuthenticationFilter(jwtUtils);
+        RateLimitFilter rateLimitFilter = new RateLimitFilter(rateLimits(), objectMapper);
+
+        AuthenticationEntryPoint unauthorized = (req, res, ex) ->
+                ApiError.write(res, objectMapper, HttpStatus.UNAUTHORIZED, "Authentication required");
+        AccessDeniedHandler forbidden = (req, res, ex) ->
+                ApiError.write(res, objectMapper, HttpStatus.FORBIDDEN, "Access denied");
+        AuthenticationFailureHandler oauthFailure = (req, res, ex) ->
+                res.sendRedirect(frontendUrl + oauthFailurePath);
+
         http
-                // 1) CORS must be enabled on HttpSecurity (not off exceptionHandling)
-                .cors(Customizer.withDefaults())
+                .cors(c -> c.configurationSource(cors))
                 .csrf(csrf -> csrf.disable())
 
-                // 2) Return 401 for /api/** if unauthenticated (prevents 302 to Google on XHR)
+                // API clients (XHR) must get 401 JSON, not a 302 to Google; only the OAuth routes may redirect.
                 .exceptionHandling(ex -> ex
-                        .defaultAuthenticationEntryPointFor(
-                                new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
-                                new AntPathRequestMatcher("/api/**")
-                        )
+                        .defaultAuthenticationEntryPointFor(unauthorized, new AntPathRequestMatcher("/api/**"))
+                        .defaultAuthenticationEntryPointFor(unauthorized, new AntPathRequestMatcher("/actuator/**"))
+                        .accessDeniedHandler(forbidden)
                 )
 
-                // 3) AuthZ rules
                 .authorizeHttpRequests(auth -> auth
-                        // let preflights through
                         .antMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-
-                        // public endpoints
-                        .antMatchers(
-                                "/",
-                                "/api/auth/**",
-                                "/swagger-ui/**",
-                                "/v3/api-docs/**",
-                                "/v3/api-docs.yaml",
-                                "/favicon.ico",
-                                "/error"
-                        ).permitAll()
-
-                        // everything else requires auth
+                        .antMatchers("/", "/favicon.ico", "/error",
+                                "/swagger-ui/**", "/v3/api-docs/**", "/v3/api-docs.yaml",
+                                "/actuator/health", "/actuator/health/**",
+                                "/oauth2/**", "/login/oauth2/**").permitAll()
+                        // Only the credential-less auth endpoints are public; /me, /update, /change-password,
+                        // /delete require a valid access token.
+                        .antMatchers(HttpMethod.POST,
+                                "/api/auth/signup", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout",
+                                "/api/auth/forgot-password", "/api/auth/reset-password").permitAll()
                         .anyRequest().authenticated()
                 )
 
-                // 4) OAuth2 login
-                .oauth2Login(oauth2 -> oauth2.successHandler(successHandler))
+                .oauth2Login(oauth2 -> oauth2
+                        .successHandler(successHandler)
+                        .failureHandler(oauthFailure))
 
-                // 5) JWT filter
-                .addFilterBefore(jwtAuthenticationFilter(), UsernamePasswordAuthenticationFilter.class)
-
-                // 6) logout (optional)
-                .logout(logout -> logout.logoutSuccessUrl("/"));
+                .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
 
-    // CORS settings used by Spring Security for preflights
-    @Bean
-    public CorsConfigurationSource corsConfigurationSource() {
-        CorsConfiguration config = new CorsConfiguration();
-
-        // Dev: allow both localhost variants on any port
-        config.setAllowedOriginPatterns(List.of(
-                "http://expensefrontendreal.s3-website-us-east-1.amazonaws.com",
-                "http://localhost:*",
-                "http://127.0.0.1:*"
-        ));
-
-        config.setAllowedMethods(List.of("GET","POST","PUT","PATCH","DELETE","OPTIONS","HEAD"));
-        config.setAllowedHeaders(List.of("*"));
-        config.setExposedHeaders(List.of("*"));
-        config.setAllowCredentials(true);  // if you use cookies/withCredentials
-        config.setMaxAge(3600L);
-
-        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", config);
-        return source;
+    private Map<String, RateLimiter> rateLimits() {
+        Duration minute = Duration.ofMinutes(1);
+        RateLimiter auth = new RateLimiter(authLimit, minute);
+        RateLimiter reset = new RateLimiter(resetLimit, minute);
+        return Map.of(
+                "/api/auth/login", auth,
+                "/api/auth/signup", new RateLimiter(resetLimit, minute),
+                "/api/auth/refresh", new RateLimiter(authLimit * 3, minute),
+                "/api/auth/forgot-password", reset,
+                "/api/auth/reset-password", new RateLimiter(resetLimit, minute),
+                "/api/chat", new RateLimiter(chatLimit, minute));
     }
 }
