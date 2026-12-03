@@ -7,7 +7,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import javax.persistence.*;
-import java.math.BigDecimal;
+import java.time.Instant;
 
 @Getter
 @Setter
@@ -22,6 +22,9 @@ public class UserModel {
     @Column(name = "id", columnDefinition = "BIGINT")
     private Long id;
     private String name;
+
+    // Stored lowercase; the unique constraint is the last line of defence against duplicate sign-ups.
+    @Column(unique = true)
     private String email;
     @Setter
     @JsonIgnore
@@ -29,19 +32,28 @@ public class UserModel {
     @JsonIgnore
     private String password;
 
+    private String avatarUrl;
+
+    private Instant createdAt;
+
+    // Boxed so rows created before these columns existed (NULL) still load.
+    @JsonIgnore
+    private Integer failedLoginAttempts;
+
+    @JsonIgnore
+    private Instant lockedUntil;
 
     @Override
     public String toString() {
-        return "UserModel{" +
-                "id=" + id +
-                ", name='" + name + '\'' +
-                ", email='" + email + '\'' +
-                ", isOauthUser=" + isOauthUser +
-                ", password='" + password + '\'' +
-                '}';
+        // Deliberately excludes the password hash.
+        return "UserModel{id=" + id + ", email='" + email + "'}";
     }
 
     public void setIsOauthUser(boolean b) {
         this.isOauthUser = b;
+    }
+
+    public int failedAttempts() {
+        return failedLoginAttempts == null ? 0 : failedLoginAttempts;
     }
 }
