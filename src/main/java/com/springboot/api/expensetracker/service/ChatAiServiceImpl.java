@@ -1,48 +1,67 @@
 package com.springboot.api.expensetracker.service;
 
+import com.springboot.api.expensetracker.exception.ApiException;
 import com.springboot.api.expensetracker.model.ExpenseModel;
 import com.springboot.api.expensetracker.model.UserModel;
 import com.springboot.api.expensetracker.repository.ExpenseRepository;
 import com.springboot.api.expensetracker.repository.UserRepository;
+import com.springboot.api.expensetracker.security.TokenHasher;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
 
+import java.time.Duration;
 import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
 public class ChatAiServiceImpl implements ChatAiService {
 
-    @Value("${openai.api.key}")
-    private String apiKey;
+    private static final Logger log = LoggerFactory.getLogger(ChatAiServiceImpl.class);
+    private static final int MAX_EXPENSES_IN_PROMPT = 200;
 
+    private final String apiKey;
     private final UserRepository userRepository;
     private final ExpenseRepository expenseRepository;
+    private final RestTemplate restTemplate;
 
-    public ChatAiServiceImpl(UserRepository userRepository, ExpenseRepository expenseRepository) {
+    public ChatAiServiceImpl(UserRepository userRepository,
+                             ExpenseRepository expenseRepository,
+                             RestTemplateBuilder restTemplateBuilder,
+                             @Value("${openai.api.key:}") String apiKey) {
         this.userRepository = userRepository;
         this.expenseRepository = expenseRepository;
+        this.apiKey = apiKey;
+        this.restTemplate = restTemplateBuilder
+                .setConnectTimeout(Duration.ofSeconds(5))
+                .setReadTimeout(Duration.ofSeconds(30))
+                .build();
     }
 
     @Override
     public String getAIResponse(String userMessage, String userEmail) {
-        UserModel user = userRepository.findByEmail(userEmail).orElseThrow();
+        UserModel user = userRepository.findByEmailIgnoreCase(TokenHasher.normalizeEmail(userEmail))
+                .orElseThrow(() -> ApiException.unauthorized("User no longer exists"));
+
+        if (apiKey == null || apiKey.isBlank()) {
+            return "The AI assistant is not configured on this server.";
+        }
+
         List<ExpenseModel> expenses = expenseRepository.findByUser(user);
-
-
         String expenseSummary = expenses.stream()
-                .map(e -> e.getTitle() + ": $" + e.getAmount())
-                .collect(Collectors.joining(", "));
+                .sorted(Comparator.comparing(ExpenseModel::getDate, Comparator.nullsFirst(Comparator.naturalOrder())).reversed())
+                .limit(MAX_EXPENSES_IN_PROMPT)
+                .map(e -> e.getTitle() + " (" + e.getCategory() + ", " + e.getDate() + "): $" + e.getAmount())
+                .collect(Collectors.joining("; "));
 
         String fullPrompt = "You are a helpful budgeting assistant. Based on the following user expenses, respond to the question: "
                 + userMessage
                 + ".\n\nExpenses: " + expenseSummary;
-
-
-        RestTemplate restTemplate = new RestTemplate();
 
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(apiKey);
@@ -52,19 +71,21 @@ public class ChatAiServiceImpl implements ChatAiService {
         body.put("model", "gpt-3.5-turbo");
         body.put("messages", List.of(Map.of("role", "user", "content", fullPrompt)));
 
-        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, headers);
-
         try {
-            ResponseEntity<Map> response = restTemplate.postForEntity("https://api.openai.com/v1/chat/completions", entity, Map.class);
+            ResponseEntity<Map> response = restTemplate.postForEntity(
+                    "https://api.openai.com/v1/chat/completions", new HttpEntity<>(body, headers), Map.class);
 
+            @SuppressWarnings("unchecked")
             List<Map<String, Object>> choices = (List<Map<String, Object>>) response.getBody().get("choices");
+            @SuppressWarnings("unchecked")
             Map<String, Object> message = (Map<String, Object>) choices.get(0).get("message");
             return message.get("content").toString();
-        }catch(HttpClientErrorException.TooManyRequests e){
+        } catch (HttpClientErrorException.TooManyRequests e) {
             return "You've exceeded your OpenAI quota. Please check your usage or billing on the OpenAI dashboard.";
-        }catch(Exception e){
+        } catch (Exception e) {
+            // Only the exception type is logged: messages from the HTTP client can echo request details.
+            log.warn("AI service call failed: {}", e.getClass().getSimpleName());
             return "An unexpected error occurred while contacting the AI service. Please try again later.";
         }
     }
-
 }
