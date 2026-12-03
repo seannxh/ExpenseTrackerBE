@@ -1,124 +1,127 @@
-# 💸 ExpenseTracker API
+# ExpenseTracker API
 
-A secure, production-ready **expense tracking REST API** built with **Java Spring Boot**, integrated with **Amazon RDS (MySQL)**, and deployed to **AWS Elastic Beanstalk**.  
-It includes robust user authentication (JWT + OAuth2), personalized expense tracking, and thorough testing with JUnit and Mockito.
+Spring Boot 2.7 (Java 17) REST API for personal expense tracking: JWT auth with refresh tokens, Google login,
+per-user expenses, a dashboard summary, CSV export and an optional OpenAI budgeting chat. MySQL (Amazon RDS) in
+production, deployed to AWS Elastic Beanstalk by `.github/workflows/deploy.yml` on push to `main`.
 
----
-## Credentials
+All endpoints live under the **`/api`** prefix (the frontend's `VITE_API_URL` already ends in `/api`).
+Interactive docs: `/swagger-ui/index.html`. Health check: `GET /actuator/health` (and `GET /`).
 
-## Username: user@testing.com
-## Password: User123!
+## Errors
 
+Every error has the same JSON body (no stack traces, no internals):
 
-## 🌐 Live Demo
+```json
+{ "timestamp": "2026-12-03T17:00:00Z", "status": 400, "error": "Bad Request",
+  "message": "Validation failed", "fieldErrors": { "email": "Invalid email format" } }
+```
 
-**Base URL**  
-http://expensetracker-env.eba-2mpjph9f.us-east-2.elasticbeanstalk.com
+`message` is the human-readable text to show users; `fieldErrors` is `{}` unless it is a validation error.
+Status codes: 400 validation, 401 bad/missing token or credentials, 404 not found (including other users' data),
+409 email already registered, 429 rate-limited or account temporarily locked.
 
-**Swagger UI (if enabled)**  
-http://expensetracker-env.eba-2mpjph9f.us-east-2.elasticbeanstalk.com/swagger-ui/index.html
+## Auth endpoints
 
-**Live Site Hosted on AWS S3**
+Public unless noted. Protected endpoints need `Authorization: Bearer <accessToken>`.
 
-http://expensefrontendreal.s3-website-us-east-1.amazonaws.com/login
+| Method | Path | Body | Success response |
+|---|---|---|---|
+| POST | `/auth/signup` | `{name, email, password}` | `{token, accessToken, refreshToken}` |
+| POST | `/auth/login` | `{email, password}` | `{token, accessToken, refreshToken}` |
+| POST | `/auth/refresh` | `{refreshToken}` | `{token, accessToken, refreshToken}` (same refresh token echoed back) |
+| POST | `/auth/logout` | `{refreshToken?, allDevices?}` | `{message}`. Revokes that refresh token; `allDevices:true` plus a bearer token revokes every session |
+| GET | `/auth/me` (protected) | | `{id, name, email, avatarUrl, oauthUser, createdAt}` |
+| PUT | `/auth/update` (protected) | `{name?, password?, currentPassword?}` | `{message}`. Changing `password` requires `currentPassword` |
+| POST | `/auth/change-password` (protected) | `{currentPassword, newPassword}` | `{message}`. Signs out all other sessions |
+| POST | `/auth/forgot-password` | `{email}` | always `{message}` (never reveals whether the email exists) |
+| POST | `/auth/reset-password` | `{token, newPassword}` | `{message}`. Token is single-use and expires (default 30 min) |
+| DELETE | `/auth/delete` (protected) | | `"User deleted"`. Also deletes the user's expenses |
+| GET | `/oauth2/authorization/google` | | Redirects to Google, then to `FRONTEND_URL + /oauth2/success#token=...&accessToken=...&refreshToken=...` (or `/login?error=oauth` on failure) |
 
-> Use Postman or connect your frontend client to interact with the API endpoints.
+Passwords: 8-72 characters with at least one digit and one uppercase letter, stored as BCrypt hashes.
+Emails are trimmed and lowercased; they are unique. Access tokens last 2 hours, refresh tokens 7 days; refresh
+tokens are stored hashed server-side so they can be revoked. A refresh token cannot be used as an access token.
 
----
+Brute-force protection: 5 consecutive failed logins lock the account for 15 minutes (429), and login/signup/
+forgot/reset/refresh/chat are rate limited per client IP (429 with `Retry-After`).
 
-## ⚙️ Tech Stack
+## Expense endpoints (all protected, always scoped to the signed-in user)
 
-- **Java 17**
-- **Spring Boot 3**
-- **Spring Security** (JWT + OAuth2)
-- **Amazon RDS** (MySQL)
-- **AWS Elastic Beanstalk**
-- **Spring Data JPA**
-- **Maven**
-- **JUnit & Mockito**
-- **Postman**
-- **Github Actions**
-- **Swagger (OpenAPI 3)**
+An expense is `{id, title, amount, category, date}` with `date` as `yyyy-MM-dd`. `category` must be one of the
+supported categories (case-insensitive input is normalised, e.g. `food` becomes `Food`).
 
----
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/expenses/myexpense?startDate&endDate&sort&search&page&size` | `sort` = `asc`/`desc` by date (default `desc`); `search` matches title or category. **No `page`/`size`: plain JSON array.** With either: `{content, page, size, totalElements, totalPages, first, last}` (default size 20, max 100, page starts at 0) |
+| POST | `/expenses/create` | body `{title, amount, category, date}`, returns 201 + expense |
+| GET | `/expenses/{id}` | 404 if it is not yours |
+| PUT | `/expenses/{id}` | same body as create |
+| DELETE | `/expenses/{id}` | returns the text `Expense deleted` |
+| GET | `/expenses/summary-by-category?startDate&endDate` | `[{category, total}]`, largest first |
+| GET | `/expenses/dashboard?startDate&endDate` | see below; defaults to the current month |
+| GET | `/expenses/export?startDate&endDate&sort&search` | `text/csv` download (`expenses.csv`), formula-injection safe |
 
-## ✅ Key Features
+`/expenses/dashboard` response:
 
-- **Authentication**
-  - Secure signup and login with JWT
-  - Passwords encrypted with BCrypt
-  - OAuth2 login (e.g. Google) supported
-- **Expense Management**
-  - CRUD operations for expenses
-  - User-specific data access
-- **Testing**
-  - Unit testing with JUnit
-  - Mocking with Mockito
-- **Deployment**
-  - Packaged as `.jar` and deployed to AWS Elastic Beanstalk
-  - Connected to Amazon RDS (MySQL)
-  - Configured via environment variables
+```json
+{ "startDate": "2025-02-01", "endDate": "2025-03-31", "totalSpent": 200.0, "expenseCount": 3, "averagePerExpense": 66.67,
+  "byCategory": [{ "category": "Rent", "total": 120.0, "percentage": 60.0 }],
+  "monthly": [{ "month": "2025-02", "total": 80.0 }, { "month": "2025-03", "total": 120.0 }],
+  "previousPeriod": { "startDate": "2024-12-04", "endDate": "2025-01-31", "totalSpent": 100.0,
+                      "changeAmount": 100.0, "changePercent": 100.0 } }
+```
 
----
+`previousPeriod` is the equally long period right before the range; `changePercent` is `null` when it had no
+spending. Months without spending appear with `total: 0`. Ranges are limited to ~10 years.
 
-## 📬 API Endpoints
+## Chat
 
-**Base path: `/api`**
+`POST /chat` (protected) with `{message}` (max 2000 chars) returns `{response}`.
 
-| Method | Endpoint            | Description                     |
-|--------|---------------------|---------------------------------|
-| POST   | `/auth/signup`      | Register a new user             |
-| POST   | `/auth/login`       | Authenticate and get JWT        |
-| GET    | `/expenses`         | Retrieve all user expenses      |
-| POST   | `/expenses`         | Create a new expense            |
-| PUT    | `/expenses/{id}`    | Update an expense by ID         |
-| DELETE | `/expenses/{id}`    | Delete an expense by ID         |
+## Environment variables
 
-> Endpoints under `/expenses` require `Authorization: Bearer <JWT>` in headers.
+Required in production:
 
----
+| Variable | Purpose |
+|---|---|
+| `DB_USERNAME`, `DB_PASSWORD` | MySQL credentials |
+| `JWT_SECRET` | HMAC secret, **at least 64 characters** (app refuses to start otherwise) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | Google OAuth2 (`https://<api-host>/login/oauth2/code/google`) |
+| `CORS_ALLOWED_ORIGINS` | Comma-separated exact origins of your deployed frontend(s). Defaults: `http://localhost:3000`, `http://localhost:5173` (and 127.0.0.1 variants) plus the original S3 site |
+| `FRONTEND_URL` | Frontend base URL used for Google redirect and password-reset links (default `http://localhost:5173`) |
 
-## 🗂️ Project Structure
-src/
-├── config/ # Spring Security configuration
-├── controller/ # REST API endpoints
-├── model/ # Entity classes
-├── repository/ # JPA repositories
-├── service/ # Business logic
-├── security/ # JWT filter and utility classes
-├── dto/ # Data transfer objects
-└── test/ # JUnit and Mockito test cases
+Optional:
 
-w
----
+| Variable | Default | Purpose |
+|---|---|---|
+| `DB_URL` | the existing RDS URL | JDBC URL |
+| `OPENAI_API_KEY` | empty | Enables `/chat` (without it chat says it is not configured) |
+| `OAUTH2_SUCCESS_PATH` / `OAUTH2_FAILURE_PATH` / `RESET_PASSWORD_PATH` | `/oauth2/success` / `/login?error=oauth` / `/reset-password` | Frontend routes |
+| `JWT_ACCESS_MINUTES` / `JWT_REFRESH_DAYS` | `120` / `7` | Token lifetimes |
+| `MAX_FAILED_LOGINS` / `LOCKOUT_MINUTES` / `RESET_TOKEN_MINUTES` | `5` / `15` / `30` | Auth hardening |
+| `RATE_LIMIT_AUTH_PER_MINUTE` / `RATE_LIMIT_RESET_PER_MINUTE` / `RATE_LIMIT_CHAT_PER_MINUTE` | `10` / `5` / `20` | Per-IP limits |
+| `APP_MAIL_PROVIDER` | `log` | `log` only logs that a mail would be sent; `smtp` sends for real |
+| `APP_MAIL_LOG_BODY` | `false` | Local dev only: also log the email body (contains the reset link) |
+| `APP_MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | | SMTP settings when `APP_MAIL_PROVIDER=smtp` |
+| `SWAGGER_ENABLED` | `true` | Set `false` to hide Swagger in production |
 
-## 🛠️ Running the App Locally
+New tables (`refresh_tokens`, `password_reset_tokens`) and user columns are created automatically by
+`spring.jpa.hibernate.ddl-auto=update`.
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/yourusername/expensetracker-api.git
-   cd expensetracker-api
+## Running locally
 
-2. Set up your local MySQL database or connect to RDS.
+```bash
+export DB_USERNAME=... DB_PASSWORD=... JWT_SECRET=<64+ chars> GOOGLE_CLIENT_ID=... GOOGLE_CLIENT_SECRET=... GOOGLE_REDIRECT_URI=http://localhost:5000/login/oauth2/code/google
+export APP_MAIL_LOG_BODY=true   # prints reset links in the console
+./mvnw spring-boot:run
+```
 
-3. Configure your application.properties or use environment variables.
-4. Build and run:
+## Tests
 
-bash
-Copy
-Edit
-./mvnw clean package
-java -jar target/expensetracker-0.0.1-SNAPSHOT.jar
+```bash
+./mvnw test
+```
 
-🔐 Environment Variables
-Set these in your local environment or through AWS Elastic Beanstalk → Configuration → Software → Environment Properties:
-SPRING_DATASOURCE_URL=jdbc:mysql://your-db-host:3306/expensetracker
-SPRING_DATASOURCE_USERNAME=your-db-username
-SPRING_DATASOURCE_PASSWORD=your-db-password
-jwt.secret=your-jwt-secret-key
-spring.security.oauth2.client.registration.google.client-id=your-google-client-id
-spring.security.oauth2.client.registration.google.client-secret=your-google-client-secret
-
-
-
-
+Integration tests run the real security filter chain against in-memory H2 (no MySQL needed): signup/login,
+lockout, refresh and logout, password change/reset, cross-user access, validation, pagination, dashboard, CSV,
+CORS and rate limiting.
