@@ -85,7 +85,13 @@ public class ChatAiServiceImpl implements ChatAiService {
             Map<String, Object> message = (Map<String, Object>) choices.get(0).get("message");
             return message.get("content").toString();
         } catch (HttpClientErrorException.TooManyRequests e) {
-            return "You've exceeded your OpenAI quota. Please check your usage or billing on the OpenAI dashboard.";
+            // OpenAI uses 429 both for "no credit left" (insufficient_quota) and for plain rate limiting.
+            String errorBody = e.getResponseBodyAsString();
+            boolean noCredit = errorBody != null && errorBody.contains("insufficient_quota");
+            log.warn("OpenAI returned 429 ({}) for model '{}'", noCredit ? "insufficient_quota" : "rate limited", model);
+            return noCredit
+                    ? "The AI assistant's OpenAI account has no credit left. Add credit under Billing on the OpenAI dashboard."
+                    : "The AI service is busy right now. Please try again in a few seconds.";
         } catch (HttpClientErrorException e) {
             // The status code explains most setup problems (401 = bad key, 404 = model not available to this key).
             log.warn("OpenAI request rejected with HTTP {} (model '{}')", e.getRawStatusCode(), model);
