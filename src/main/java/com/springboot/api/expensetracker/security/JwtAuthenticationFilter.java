@@ -1,7 +1,5 @@
 package com.springboot.api.expensetracker.security;
 
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.Jwts;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -15,6 +13,7 @@ import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Collections;
 
+/** Authenticates requests carrying a valid access-token Bearer header; refresh tokens are rejected here. */
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtUtils jwtUtils;
@@ -31,38 +30,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         String authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
 
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            filterChain.doFilter(request, response);
-            return;
-        }
-        //Cuts off Bearer Token First 7 indexes "Bearer "
-        //To get the raw JWT Token
-
-        String token = authHeader.substring(7); // Remove "Bearer " prefix
-
-        //Parse it
-        //Check to verify for a valid JWT
-        //Authenticates the user
-        //Allows Secure End points to be protected without sessions.
-        try {
-            Claims claims = Jwts.parserBuilder()
-                    .setSigningKey(jwtUtils.getKey())
-                    .build()
-                    .parseClaimsJws(token)
-                    .getBody();
-
-            String email = claims.getSubject();
-            if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
+        if (authHeader != null && authHeader.startsWith("Bearer ")
+                && SecurityContextHolder.getContext().getAuthentication() == null) {
+            try {
+                String email = jwtUtils.parseSubject(authHeader.substring(7), JwtUtils.ACCESS);
                 UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(email, null, Collections.emptyList());
                 authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                 SecurityContextHolder.getContext().setAuthentication(authentication);
+            } catch (Exception ignored) {
+                // Invalid or expired token: stay unauthenticated and let the entry point answer 401.
             }
-
-        } catch (Exception e) {
-            // Let Spring Security decide whether to allow or deny
-            filterChain.doFilter(request, response);
-            return;
         }
 
         filterChain.doFilter(request, response);

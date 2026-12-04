@@ -1,15 +1,39 @@
 package com.springboot.api.expensetracker.service;
 
+import com.springboot.api.expensetracker.dto.*;
+import com.springboot.api.expensetracker.exception.ApiException;
 import com.springboot.api.expensetracker.model.ExpenseModel;
 import com.springboot.api.expensetracker.model.UserModel;
 import com.springboot.api.expensetracker.repository.ExpenseRepository;
 import com.springboot.api.expensetracker.repository.UserRepository;
+import com.springboot.api.expensetracker.security.TokenHasher;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
+import javax.persistence.criteria.Predicate;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
 
 @Service
+@Transactional
 public class ExpenseServiceImplement implements ExpenseService {
+
+    static final int MAX_RANGE_DAYS = 3660;
+
+    private static final Set<String> ALLOWED_CATEGORIES = Set.of(
+            "Food", "Rent", "Utilities", "Entertainment", "Transport", "Healthcare", "Savings", "Other",
+            "Groceries", "Dining Out", "Gas", "Public Transit", "Internet", "Phone", "Insurance",
+            "Credit Card Payment", "Student Loan", "Mortgage", "Childcare", "Clothing", "Personal Care",
+            "Subscriptions", "Travel", "Gym", "Pets", "Gifts", "Charity", "Taxes", "Home Maintenance",
+            "Car Maintenance", "Education", "Investments", "Emergency Fund");
 
     private final ExpenseRepository expenseRepository;
     private final UserRepository userRepository;
@@ -20,104 +44,213 @@ public class ExpenseServiceImplement implements ExpenseService {
     }
 
     @Override
-    public ExpenseModel createExpense(ExpenseModel expense, String email) {
-        UserModel user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found with email: " + email));
-
-        String formattedCategory = formatAndValidateCategory(expense.getCategory());
-        expense.setCategory(formattedCategory);
+    public ExpenseResponse createExpense(ExpenseRequest request, String email) {
+        UserModel user = requireUser(email);
+        ExpenseModel expense = new ExpenseModel();
+        apply(expense, request);
         expense.setUser(user);
-
-        return expenseRepository.save(expense);
-    }
-
-    //Created a method to trasnform messy category input from user to clean
-    private String formatAndValidateCategory(String rawCategory) {
-        if (rawCategory == null || rawCategory.trim().isEmpty()) {
-            throw new IllegalArgumentException("Category cannot be empty.");
-        }
-
-        String formatted = rawCategory.trim().toLowerCase();
-        formatted = formatted.substring(0, 1).toUpperCase() + formatted.substring(1);
-
-        List<String> allowed = List.of(
-                "Food",
-                "Rent",
-                "Utilities",
-                "Entertainment",
-                "Transport",
-                "Healthcare",
-                "Savings",
-                "Other",
-                "Groceries",
-                "Dining Out",
-                "Gas",
-                "Public Transit",
-                "Internet",
-                "Phone",
-                "Insurance",
-                "Credit Card Payment",
-                "Student Loan",
-                "Mortgage",
-                "Childcare",
-                "Clothing",
-                "Personal Care",
-                "Subscriptions",
-                "Travel",
-                "Gym",
-                "Pets",
-                "Gifts",
-                "Charity",
-                "Taxes",
-                "Home Maintenance",
-                "Car Maintenance",
-                "Education",
-                "Investments",
-                "Emergency Fund"
-        );
-
-        if (!allowed.contains(formatted)) {
-            throw new IllegalArgumentException("Invalid category: " + formatted);
-        }
-        return formatted;
+        return ExpenseResponse.from(expenseRepository.save(expense));
     }
 
     @Override
-    public ExpenseModel updateExpense(ExpenseModel updatedExpense, String email) {
-        UserModel user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found with email: " + email));
+    @Transactional(readOnly = true)
+    public ExpenseResponse getExpense(Long id, String email) {
+        return ExpenseResponse.from(findOwned(id, requireUser(email)));
+    }
 
-        ExpenseModel existing = expenseRepository.findById(updatedExpense.getId())
-                .filter(e -> e.getUser().getId().equals(user.getId()))
-                .orElseThrow(() -> new RuntimeException("Unauthorized or expense not found"));
-
-        existing.setTitle(updatedExpense.getTitle());
-        existing.setAmount(updatedExpense.getAmount());
-        existing.setDate(updatedExpense.getDate());
-        existing.setCategory(formatAndValidateCategory(updatedExpense.getCategory()));
-
-        return expenseRepository.save(existing);
+    @Override
+    public ExpenseResponse updateExpense(Long id, ExpenseRequest request, String email) {
+        ExpenseModel existing = findOwned(id, requireUser(email));
+        apply(existing, request);
+        return ExpenseResponse.from(expenseRepository.save(existing));
     }
 
     @Override
     public void deleteExpense(Long id, String email) {
-        UserModel user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found with email: " + email));
-
-        ExpenseModel expense = expenseRepository.findById(id)
-                .filter(e -> e.getUser().getId().equals(user.getId()))
-                .orElseThrow(() -> new RuntimeException("Unauthorized or expense not found"));
-
-        expenseRepository.delete(expense);
+        expenseRepository.delete(findOwned(id, requireUser(email)));
     }
 
     @Override
-    public List<ExpenseModel> getUserExpenses(String email) {
-        UserModel user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found with email: " + email));
-
-        return expenseRepository.findByUser(user);
+    @Transactional(readOnly = true)
+    public List<ExpenseResponse> getUserExpenses(ExpenseFilter filter, String email) {
+        UserModel user = requireUser(email);
+        return expenseRepository.findAll(spec(user, filter), sortOf(filter)).stream()
+                .map(ExpenseResponse::from).toList();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Page<ExpenseResponse> getUserExpensesPage(ExpenseFilter filter, int page, int size, String email) {
+        UserModel user = requireUser(email);
+        PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100), sortOf(filter));
+        return expenseRepository.findAll(spec(user, filter), pageable).map(ExpenseResponse::from);
+    }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<CategoryTotal> summaryByCategory(LocalDate start, LocalDate end, String email) {
+        UserModel user = requireUser(email);
+        LocalDate s = start == null ? LocalDate.of(1900, 1, 1) : start;
+        LocalDate e = end == null ? LocalDate.of(9999, 12, 31) : end;
+        return categoryTotals(user, s, e);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public DashboardSummary dashboard(LocalDate start, LocalDate end, String email) {
+        UserModel user = requireUser(email);
+        if ((start == null) != (end == null)) {
+            throw ApiException.badRequest("Provide both startDate and endDate, or neither for the current month");
+        }
+        if (start == null) {
+            YearMonth now = YearMonth.now();
+            start = now.atDay(1);
+            end = now.atEndOfMonth();
+        }
+        if (end.isBefore(start)) {
+            throw ApiException.badRequest("endDate must not be before startDate");
+        }
+        long days = ChronoUnit.DAYS.between(start, end) + 1;
+        if (days > MAX_RANGE_DAYS) {
+            throw ApiException.badRequest("Date range is too large (max " + MAX_RANGE_DAYS + " days)");
+        }
+
+        List<CategoryTotal> categories = categoryTotals(user, start, end);
+        double total = round(categories.stream().mapToDouble(CategoryTotal::total).sum());
+        long count = expenseRepository.countByUserAndDateBetween(user, start, end);
+
+        final double grandTotal = total;
+        List<DashboardSummary.CategoryTotal> byCategory = categories.stream()
+                .map(c -> new DashboardSummary.CategoryTotal(c.category(), c.total(),
+                        grandTotal == 0 ? 0 : round(c.total() / grandTotal * 100)))
+                .toList();
+
+        LocalDate prevEnd = start.minusDays(1);
+        LocalDate prevStart = prevEnd.minusDays(days - 1);
+        double prevTotal = round(categoryTotals(user, prevStart, prevEnd).stream()
+                .mapToDouble(CategoryTotal::total).sum());
+        double change = round(total - prevTotal);
+        Double changePercent = prevTotal == 0 ? null : round(change / prevTotal * 100);
+
+        return new DashboardSummary(start, end, total, count, count == 0 ? 0 : round(total / count),
+                byCategory, monthlyTotals(user, start, end),
+                new DashboardSummary.PreviousPeriod(prevStart, prevEnd, prevTotal, change, changePercent));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public String exportCsv(ExpenseFilter filter, String email) {
+        List<ExpenseResponse> rows = getUserExpenses(filter, email);
+        StringBuilder csv = new StringBuilder("Date,Title,Category,Amount\r\n");
+        for (ExpenseResponse r : rows) {
+            csv.append(r.date()).append(',')
+                    .append(csvCell(r.title())).append(',')
+                    .append(csvCell(r.category())).append(',')
+                    .append(r.amount() == null ? "" : BigDecimal.valueOf(r.amount()).setScale(2, RoundingMode.HALF_UP))
+                    .append("\r\n");
+        }
+        return csv.toString();
+    }
+
+    /** Quotes the cell and neutralises spreadsheet formulas (leading = + - @) to prevent CSV injection. */
+    static String csvCell(String value) {
+        if (value == null) {
+            return "";
+        }
+        String v = value;
+        if (!v.isEmpty() && "=+-@\t\r".indexOf(v.charAt(0)) >= 0) {
+            v = "'" + v;
+        }
+        return "\"" + v.replace("\"", "\"\"") + "\"";
+    }
+
+    // ---- helpers ----
+
+    private List<CategoryTotal> categoryTotals(UserModel user, LocalDate start, LocalDate end) {
+        return expenseRepository.sumByCategory(user, start, end).stream()
+                .map(r -> new CategoryTotal(r[0] == null ? "Uncategorized" : r[0].toString(),
+                        round(((Number) r[1]).doubleValue())))
+                .toList();
+    }
+
+    private List<DashboardSummary.MonthlyTotal> monthlyTotals(UserModel user, LocalDate start, LocalDate end) {
+        Map<YearMonth, Double> totals = new HashMap<>();
+        for (Object[] r : expenseRepository.sumByMonth(user, start, end)) {
+            totals.put(YearMonth.of(((Number) r[0]).intValue(), ((Number) r[1]).intValue()),
+                    round(((Number) r[2]).doubleValue()));
+        }
+        List<DashboardSummary.MonthlyTotal> result = new ArrayList<>();
+        for (YearMonth m = YearMonth.from(start); !m.isAfter(YearMonth.from(end)); m = m.plusMonths(1)) {
+            result.add(new DashboardSummary.MonthlyTotal(m.toString(), totals.getOrDefault(m, 0.0)));
+        }
+        return result;
+    }
+
+    private Specification<ExpenseModel> spec(UserModel user, ExpenseFilter f) {
+        return (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("user"), user));
+            if (f != null) {
+                if (f.startDate() != null) {
+                    predicates.add(cb.greaterThanOrEqualTo(root.<LocalDate>get("date"), f.startDate()));
+                }
+                if (f.endDate() != null) {
+                    predicates.add(cb.lessThanOrEqualTo(root.<LocalDate>get("date"), f.endDate()));
+                }
+                if (f.search() != null && !f.search().isBlank()) {
+                    String like = "%" + f.search().trim().toLowerCase(Locale.ROOT)
+                            .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+                    predicates.add(cb.or(
+                            cb.like(cb.lower(root.get("title")), like, '\\'),
+                            cb.like(cb.lower(root.get("category")), like, '\\')));
+                }
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+    }
+
+    private Sort sortOf(ExpenseFilter f) {
+        Sort.Direction dir = f != null && "asc".equalsIgnoreCase(f.sort()) ? Sort.Direction.ASC : Sort.Direction.DESC;
+        return Sort.by(dir, "date").and(Sort.by(dir, "id"));
+    }
+
+    private void apply(ExpenseModel expense, ExpenseRequest request) {
+        expense.setTitle(request.title().trim());
+        expense.setAmount(round(request.amount()));
+        expense.setDate(request.date());
+        expense.setCategory(formatAndValidateCategory(request.category()));
+    }
+
+    // Normalises messy input such as "  fOOD " to the canonical name and rejects unknown categories.
+    private String formatAndValidateCategory(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            throw ApiException.badRequest("Category cannot be empty.");
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String w : raw.trim().toLowerCase(Locale.ROOT).split("\\s+")) {
+            if (sb.length() > 0) {
+                sb.append(' ');
+            }
+            sb.append(Character.toUpperCase(w.charAt(0))).append(w.substring(1));
+        }
+        String formatted = sb.toString();
+        if (!ALLOWED_CATEGORIES.contains(formatted)) {
+            throw ApiException.badRequest("Invalid category: " + formatted);
+        }
+        return formatted;
+    }
+
+    private ExpenseModel findOwned(Long id, UserModel user) {
+        return expenseRepository.findByIdAndUser(id, user)
+                .orElseThrow(() -> ApiException.notFound("Expense not found"));
+    }
+
+    private UserModel requireUser(String email) {
+        return userRepository.findByEmailIgnoreCase(TokenHasher.normalizeEmail(email))
+                .orElseThrow(() -> ApiException.unauthorized("User no longer exists"));
+    }
+
+    private static double round(double v) {
+        return BigDecimal.valueOf(v).setScale(2, RoundingMode.HALF_UP).doubleValue();
+    }
 }

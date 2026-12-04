@@ -1,13 +1,23 @@
 package com.springboot.api.expensetracker.service;
 
-import com.springboot.api.expensetracker.model.ExpenseModel;
+import com.springboot.api.expensetracker.dto.*;
+import org.springframework.data.domain.Page;
 
+import java.time.LocalDate;
 import java.util.List;
 
 public interface ExpenseService {
-    ExpenseModel createExpense(ExpenseModel expense, String email);
-    ExpenseModel updateExpense(ExpenseModel expense, String email);
+    ExpenseResponse createExpense(ExpenseRequest request, String email);
+    ExpenseResponse getExpense(Long id, String email);
+    ExpenseResponse updateExpense(Long id, ExpenseRequest request, String email);
     void deleteExpense(Long id, String email);
-    List<ExpenseModel> getUserExpenses(String email);
-}
 
+    List<ExpenseResponse> getUserExpenses(ExpenseFilter filter, String email);
+    Page<ExpenseResponse> getUserExpensesPage(ExpenseFilter filter, int page, int size, String email);
+
+    List<CategoryTotal> summaryByCategory(LocalDate start, LocalDate end, String email);
+    DashboardSummary dashboard(LocalDate start, LocalDate end, String email);
+
+    /** CSV text (header + one row per expense) for the same filters as the list endpoint. */
+    String exportCsv(ExpenseFilter filter, String email);
+}
