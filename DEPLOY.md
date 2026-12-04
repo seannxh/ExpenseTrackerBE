@@ -34,7 +34,7 @@ Tables are created automatically on first start (`spring.jpa.hibernate.ddl-auto=
 Generate a JWT secret in PowerShell:
 
 ```powershell
--join ((48..57)+(65..90)+(97..122) | Get-Random -Count 80 | ForEach-Object {[char]$_})
+$chars = [char[]]'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'; -join (1..80 | ForEach-Object { Get-Random -InputObject $chars })
 ```
 
 3. Deploy. When it is live, `https://<your-service>.onrender.com/actuator/health` should return `{"status":"UP"}`.
