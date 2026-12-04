@@ -28,7 +28,6 @@ Tables are created automatically on first start (`spring.jpa.hibernate.ddl-auto=
 | `FRONTEND_URL` | your Vercel URL, e.g. `https://your-app.vercel.app` (no trailing slash) |
 | `CORS_ALLOWED_ORIGINS` | the same Vercel URL (comma-separate if you have several) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | from Google Cloud Console. Until you have them, enter `not-configured` (Render needs a value; Google login simply won't work yet) |
-| `GOOGLE_REDIRECT_URI` | `https://<your-service>.onrender.com/login/oauth2/code/google` |
 | `OPENAI_API_KEY` | your OpenAI key. Enter `not-configured` to leave the assistant off (it then says it isn't set up) |
 | `OPENAI_MODEL` | optional (default `gpt-4o-mini`). Set it if OpenAI retires that model for your account |
 
