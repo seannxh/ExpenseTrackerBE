@@ -14,7 +14,13 @@ Render has no free MySQL. Use any MySQL-compatible database you can reach over t
 - **Your existing AWS RDS**: works, but it must accept outside connections, which is less secure. Prefer a new database.
 
 Build the JDBC URL as `jdbc:mysql://<host>:<port>/expensetracker?sslMode=REQUIRED` (managed hosts usually require TLS).
-Tables are created automatically on first start (`spring.jpa.hibernate.ddl-auto=update`).
+Tables are created on first start by the Flyway migrations in `src/main/resources/db/migration`.
+
+### Changing the schema
+Never edit a migration that has already run. Add a new file named `V<next number>__what_it_does.sql` with MySQL
+statements, and change the entity to match. On start-up Flyway runs the new file, then Hibernate checks
+(`ddl-auto=validate`) that every entity matches its table, and the app refuses to start if one doesn't.
+`FlywayMigrationTest` runs the same check in CI.
 
 ## 2. Create the service
 1. In Render: **New → Blueprint**, connect your GitHub account and pick this repository and branch.
