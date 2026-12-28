@@ -3,6 +3,7 @@ package com.springboot.api.expensetracker.alerts;
 import com.springboot.api.expensetracker.exception.ApiException;
 import com.springboot.api.expensetracker.mail.BrandedEmail;
 import com.springboot.api.expensetracker.mail.EmailSender;
+import com.springboot.api.expensetracker.model.Money;
 import com.springboot.api.expensetracker.model.UserModel;
 import com.springboot.api.expensetracker.repository.ExpenseRepository;
 import com.springboot.api.expensetracker.repository.UserRepository;
@@ -18,7 +19,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -124,7 +124,7 @@ public class SubscriptionAlertService {
             Subscription s = due.get(0);
             return s.title() + " renews soon (" + money(s.amount()) + ")";
         }
-        return due.size() + " subscriptions renew soon (" + money(due.stream().mapToDouble(Subscription::amount).sum()) + ")";
+        return due.size() + " subscriptions renew soon (" + money(Money.sum(due, Subscription::amount)) + ")";
     }
 
     BrandedEmail.Rendered email(UserModel user, List<Subscription> due) {
@@ -141,7 +141,7 @@ public class SubscriptionAlertService {
                         : "Based on your past payments, these will likely charge you again in the next few days.");
         due.forEach(sub -> email.row(sub.title(), "about " + money(sub.amount()), "Expected " + DAY.format(sub.nextCharge())));
         if (!one) {
-            email.total("about " + money(due.stream().mapToDouble(Subscription::amount).sum()));
+            email.total("about " + money(Money.sum(due, Subscription::amount)));
         }
         return email
                 .closing(one ? "Still using it? If not, now is a good time to cancel." : "Still using all of them? If not, now is a good time to cancel.")
@@ -154,7 +154,7 @@ public class SubscriptionAlertService {
         return LocalDate.now(clock.withZone(zone));
     }
 
-    private static String money(double amount) {
-        return "$" + BigDecimal.valueOf(amount).setScale(2, RoundingMode.HALF_UP).toPlainString();
+    private static String money(BigDecimal amount) {
+        return "$" + Money.of(amount).toPlainString();
     }
 }

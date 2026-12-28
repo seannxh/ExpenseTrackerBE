@@ -4,6 +4,7 @@ import com.springboot.api.expensetracker.dto.*;
 import com.springboot.api.expensetracker.exception.ApiException;
 import com.springboot.api.expensetracker.model.EntryKind;
 import com.springboot.api.expensetracker.model.ExpenseModel;
+import com.springboot.api.expensetracker.model.Money;
 import com.springboot.api.expensetracker.model.UserModel;
 import com.springboot.api.expensetracker.repository.ExpenseRepository;
 import com.springboot.api.expensetracker.repository.UserRepository;
@@ -86,8 +87,8 @@ public class ExpenseServiceImplement implements ExpenseService {
                 rows.size() - added.size());
     }
 
-    private static String importKey(EntryKind kind, LocalDate date, Double amount, String title) {
-        return kind + "|" + date + "|" + (amount == null ? "" : round(amount)) + "|"
+    private static String importKey(EntryKind kind, LocalDate date, BigDecimal amount, String title) {
+        return kind + "|" + date + "|" + (amount == null ? "" : Money.of(amount).toPlainString()) + "|"
                 + (title == null ? "" : title.trim().toLowerCase(Locale.ROOT));
     }
 
@@ -163,26 +164,25 @@ public class ExpenseServiceImplement implements ExpenseService {
         }
 
         List<CategoryTotal> categories = categoryTotals(user, start, end);
-        double total = round(categories.stream().mapToDouble(CategoryTotal::total).sum());
+        BigDecimal total = Money.sum(categories, CategoryTotal::total);
         long count = expenseRepository.countExpenses(user, start, end);
 
-        final double grandTotal = total;
         List<DashboardSummary.CategoryTotal> byCategory = categories.stream()
-                .map(c -> new DashboardSummary.CategoryTotal(c.category(), c.total(),
-                        grandTotal == 0 ? 0 : round(c.total() / grandTotal * 100)))
+                .map(c -> new DashboardSummary.CategoryTotal(c.category(), c.total(), Money.percent(c.total(), total)))
                 .toList();
 
         LocalDate prevEnd = start.minusDays(1);
         LocalDate prevStart = prevEnd.minusDays(days - 1);
-        double prevTotal = round(categoryTotals(user, prevStart, prevEnd).stream()
-                .mapToDouble(CategoryTotal::total).sum());
-        double change = round(total - prevTotal);
-        Double changePercent = prevTotal == 0 ? null : round(change / prevTotal * 100);
+        BigDecimal prevTotal = Money.sum(categoryTotals(user, prevStart, prevEnd), CategoryTotal::total);
+        BigDecimal change = total.subtract(prevTotal);
+        Double changePercent = prevTotal.signum() == 0 ? null : Money.percent(change, prevTotal);
+        BigDecimal average = count == 0 ? Money.ZERO
+                : total.divide(BigDecimal.valueOf(count), 2, RoundingMode.HALF_UP);
 
-        return new DashboardSummary(start, end, total, count, count == 0 ? 0 : round(total / count),
+        return new DashboardSummary(start, end, total, count, average,
                 byCategory, monthlyTotals(user, start, end),
                 new DashboardSummary.PreviousPeriod(prevStart, prevEnd, prevTotal, change, changePercent),
-                round(expenseRepository.sumIncome(user, start, end)));
+                Money.of(expenseRepository.sumIncome(user, start, end)));
     }
 
     @Override
@@ -195,8 +195,7 @@ public class ExpenseServiceImplement implements ExpenseService {
                     .append(csvCell(r.title())).append(',')
                     .append(csvCell(r.category())).append(',')
                     // Money in (refunds, income) is written as negative amounts, the way bank statements show it.
-                    .append(r.amount() == null ? "" : BigDecimal.valueOf(r.kind().isMoneyIn() ? -r.amount() : r.amount())
-                            .setScale(2, RoundingMode.HALF_UP))
+                    .append(r.amount() == null ? "" : (r.kind().isMoneyIn() ? r.amount().negate() : r.amount()).toPlainString())
                     .append("\r\n");
         }
         return csv.toString();
@@ -219,19 +218,19 @@ public class ExpenseServiceImplement implements ExpenseService {
     private List<CategoryTotal> categoryTotals(UserModel user, LocalDate start, LocalDate end) {
         return expenseRepository.sumByCategory(user, start, end).stream()
                 .map(r -> new CategoryTotal(r[0] == null ? "Uncategorized" : r[0].toString(),
-                        round(((Number) r[1]).doubleValue())))
+                        Money.of((Number) r[1])))
                 .toList();
     }
 
     private List<DashboardSummary.MonthlyTotal> monthlyTotals(UserModel user, LocalDate start, LocalDate end) {
-        Map<YearMonth, Double> totals = new HashMap<>();
+        Map<YearMonth, BigDecimal> totals = new HashMap<>();
         for (Object[] r : expenseRepository.sumByMonth(user, start, end)) {
             totals.put(YearMonth.of(((Number) r[0]).intValue(), ((Number) r[1]).intValue()),
-                    round(((Number) r[2]).doubleValue()));
+                    Money.of((Number) r[2]));
         }
         List<DashboardSummary.MonthlyTotal> result = new ArrayList<>();
         for (YearMonth m = YearMonth.from(start); !m.isAfter(YearMonth.from(end)); m = m.plusMonths(1)) {
-            result.add(new DashboardSummary.MonthlyTotal(m.toString(), totals.getOrDefault(m, 0.0)));
+            result.add(new DashboardSummary.MonthlyTotal(m.toString(), totals.getOrDefault(m, Money.ZERO)));
         }
         return result;
     }
@@ -266,7 +265,7 @@ public class ExpenseServiceImplement implements ExpenseService {
 
     private void apply(ExpenseModel expense, ExpenseRequest request) {
         expense.setTitle(request.title().trim());
-        expense.setAmount(round(request.amount()));
+        expense.setAmount(Money.of(request.amount()));
         expense.setDate(request.date());
         if (request.kind() != null) { // an edit that leaves the kind out keeps it
             expense.setKind(request.kind());
@@ -319,9 +318,5 @@ public class ExpenseServiceImplement implements ExpenseService {
     private UserModel requireUser(String email) {
         return userRepository.findByEmailIgnoreCase(TokenHasher.normalizeEmail(email))
                 .orElseThrow(() -> ApiException.unauthorized("User no longer exists"));
-    }
-
-    private static double round(double v) {
-        return BigDecimal.valueOf(v).setScale(2, RoundingMode.HALF_UP).doubleValue();
     }
 }

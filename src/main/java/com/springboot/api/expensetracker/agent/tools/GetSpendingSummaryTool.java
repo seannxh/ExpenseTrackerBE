@@ -3,9 +3,11 @@ package com.springboot.api.expensetracker.agent.tools;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.dto.CategoryTotal;
+import com.springboot.api.expensetracker.model.Money;
 import com.springboot.api.expensetracker.service.ExpenseService;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -52,9 +54,9 @@ public class GetSpendingSummaryTool implements AgentTool {
 
         List<CategoryTotal> totals = expenseService.summaryByCategory(start, end, context.userEmail()).stream()
                 .filter(t -> category == null || category.equalsIgnoreCase(t.category()))
-                .sorted(Comparator.comparingDouble(CategoryTotal::total).reversed())
+                .sorted(Comparator.comparing(CategoryTotal::total).reversed())
                 .toList();
-        double total = Math.round(totals.stream().mapToDouble(CategoryTotal::total).sum() * 100.0) / 100.0;
+        BigDecimal total = Money.sum(totals, CategoryTotal::total);
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("start_date", start == null ? null : start.toString());
