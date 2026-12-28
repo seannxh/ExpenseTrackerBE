@@ -41,6 +41,17 @@ public class WatchedItem {
     @Column(nullable = false, length = 100)
     private String store;
 
+    /** Link to the product page. Only used to work out the store's product number; Ledgerly never opens it. */
+    @Column(length = 500)
+    private String productUrl;
+
+    /** The store's own product number (a Best Buy SKU), which automatic price checks look up. */
+    @Column(length = 30)
+    private String sku;
+
+    /** When an automatic price check last read this item's price. */
+    private Instant lastCheckedAt;
+
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal pricePaid;
 
