@@ -95,6 +95,12 @@ public class ExpenseController {
                 .body(expenseService.createExpense(expense, authentication.getName()));
     }
 
+    /** Rows from a bank statement. The response lists what was added so the client can undo it. */
+    @PostMapping("/import")
+    public ImportResult importExpenses(@Valid @RequestBody ImportRequest request, Authentication authentication) {
+        return expenseService.importExpenses(request.expenses(), authentication.getName());
+    }
+
     @PutMapping("/{id}")
     public ExpenseResponse updateExpense(@PathVariable Long id, @Valid @RequestBody ExpenseRequest updatedExpense,
                                          Authentication authentication) {

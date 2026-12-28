@@ -1,5 +1,7 @@
 package com.springboot.api.expensetracker.exception;
 
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -64,6 +66,16 @@ public class GlobalExceptionHandler {
             message = "Malformed or unreadable request body";
         }
         return build(HttpStatus.BAD_REQUEST, message, Map.of());
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiError> handleTooLarge(MaxUploadSizeExceededException ex) {
+        return build(HttpStatus.PAYLOAD_TOO_LARGE, "That image is too large. Use one under 6 MB.", Map.of());
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<ApiError> handleMissingPart(MissingServletRequestPartException ex) {
+        return build(HttpStatus.BAD_REQUEST, "Missing file: " + ex.getRequestPartName(), Map.of());
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)

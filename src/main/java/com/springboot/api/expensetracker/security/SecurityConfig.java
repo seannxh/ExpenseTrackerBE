@@ -127,6 +127,7 @@ public class SecurityConfig {
                 "/api/auth/refresh", new RateLimiter(authLimit * 3, minute),
                 "/api/auth/forgot-password", reset,
                 "/api/auth/reset-password", new RateLimiter(resetLimit, minute),
-                "/api/chat", new RateLimiter(chatLimit, minute));
+                "/api/chat", new RateLimiter(chatLimit, minute),
+                "/api/receipts/scan", new RateLimiter(chatLimit, minute));
     }
 }

@@ -8,6 +8,8 @@ import java.util.List;
 
 public interface ExpenseService {
     ExpenseResponse createExpense(ExpenseRequest request, String email);
+    /** Adds statement rows, skipping ones already recorded, so re-importing an overlapping file is harmless. */
+    ImportResult importExpenses(List<ExpenseRequest> rows, String email);
     ExpenseResponse getExpense(Long id, String email);
     ExpenseResponse updateExpense(Long id, ExpenseRequest request, String email);
     void deleteExpense(Long id, String email);

@@ -1,5 +1,6 @@
 package com.springboot.api.expensetracker.service;
 
+import com.springboot.api.expensetracker.repository.BudgetRepository;
 import com.springboot.api.expensetracker.dto.StrongPassword;
 import com.springboot.api.expensetracker.dto.UserProfile;
 import com.springboot.api.expensetracker.exception.ApiException;
@@ -41,6 +42,7 @@ public class AuthServiceImplement implements AuthService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordResetTokenRepository resetTokenRepository;
     private final ExpenseRepository expenseRepository;
+    private final BudgetRepository budgetRepository;
 
     private final int maxFailedLogins;
     private final Duration lockoutDuration;
@@ -54,6 +56,7 @@ public class AuthServiceImplement implements AuthService {
                                 RefreshTokenRepository refreshTokenRepository,
                                 PasswordResetTokenRepository resetTokenRepository,
                                 ExpenseRepository expenseRepository,
+                                BudgetRepository budgetRepository,
                                 @Value("${app.security.max-failed-logins:5}") int maxFailedLogins,
                                 @Value("${app.security.lockout-minutes:15}") long lockoutMinutes) {
         this.userRepository = userRepository;
@@ -62,6 +65,7 @@ public class AuthServiceImplement implements AuthService {
         this.refreshTokenRepository = refreshTokenRepository;
         this.resetTokenRepository = resetTokenRepository;
         this.expenseRepository = expenseRepository;
+        this.budgetRepository = budgetRepository;
         this.maxFailedLogins = maxFailedLogins;
         this.lockoutDuration = Duration.ofMinutes(lockoutMinutes);
         this.dummyHash = passwordEncoder.encode("not-a-real-password");
@@ -252,6 +256,7 @@ public class AuthServiceImplement implements AuthService {
     public void deleteUser(String email) {
         UserModel user = requireUser(email);
         expenseRepository.deleteByUser(user);
+        budgetRepository.deleteByUserId(user.getId());
         refreshTokenRepository.deleteByUserId(user.getId());
         resetTokenRepository.deleteByUserId(user.getId());
         userRepository.delete(user);
