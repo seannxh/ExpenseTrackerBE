@@ -27,7 +27,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Connects banks through Plaid and turns settled purchases into expenses, and settled store refunds into refunds.
+ * Connects banks through Plaid. Settled purchases become expenses, store refunds become refunds and pay becomes income.
  *
  * <p>Pending purchases wait until they settle: their amount can still change (tips, holds) and the settled version
  * arrives as a new transaction.
@@ -227,7 +227,8 @@ public class BankService {
                     });
         }
         List<PlaidClient.Transaction> purchases = changes.added().stream()
-                .filter(t -> !t.pending() && (BankCategories.isSpending(t) || BankCategories.isRefund(t)))
+                .filter(t -> !t.pending()
+                        && (BankCategories.isSpending(t) || BankCategories.isRefund(t) || BankCategories.isIncome(t)))
                 .sorted(Comparator.comparing(PlaidClient.Transaction::date)).toList();
         if (!purchases.isEmpty()) {
             Map<String, String> known = knownCategories(user);
@@ -255,7 +256,8 @@ public class BankService {
                 e.setTitle(t.title().length() > 255 ? t.title().substring(0, 255) : t.title());
                 e.setAmount(dollars(t));
                 e.setDate(t.date());
-                e.setCategory(known.getOrDefault(key(t.title()), BankCategories.categoryOf(t)));
+                e.setCategory(kind == EntryKind.INCOME ? BankCategories.incomeCategoryOf(t)
+                        : known.getOrDefault(key(t.title()), BankCategories.categoryOf(t)));
                 e.setKind(kind);
                 e.setBankTransactionId(t.id());
                 e.setBankConnectionId(c.getId());
@@ -290,6 +292,9 @@ public class BankService {
     }
 
     private static EntryKind kindOf(PlaidClient.Transaction t) {
+        if (BankCategories.isIncome(t)) {
+            return EntryKind.INCOME;
+        }
         return t.amount().signum() < 0 ? EntryKind.REFUND : EntryKind.EXPENSE;
     }
 
