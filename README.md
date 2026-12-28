@@ -142,7 +142,8 @@ Optional:
 |---|---|---|
 | `DB_URL` | the existing RDS URL | JDBC URL |
 | `OPENAI_API_KEY` | empty | Enables `/chat` (without it chat says it is not configured) |
-| `OPENAI_MODEL` | `gpt-4o-mini` | Model used by the chat agent (must support tool calling) |
+| `OPENAI_MODEL` | `gpt-4o-mini` | Model used by the chat agent (must support tool calling, and images for receipt scanning) |
+| `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Any OpenAI-compatible endpoint |
 | `AGENT_MAX_STEPS` | `6` | Max model round-trips per chat message; caps latency and API spend |
 | `OAUTH2_SUCCESS_PATH` / `OAUTH2_FAILURE_PATH` / `RESET_PASSWORD_PATH` | `/oauth2/success` / `/login?error=oauth` / `/reset-password` | Frontend routes |
 | `JWT_ACCESS_MINUTES` / `JWT_REFRESH_DAYS` | `120` / `7` | Token lifetimes |
