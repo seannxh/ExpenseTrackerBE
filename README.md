@@ -61,6 +61,58 @@ http://expensefrontendreal.s3-website-us-east-1.amazonaws.com/login
 
 ---
 
+## 🤖 AI Expense Agent
+
+The chat assistant (`POST /api/chat`) is a **tool-calling agent**, not a single prompt.
+The model gets the user's question plus a menu of tools, decides which to call, sees the
+results, and repeats until it can answer.
+
+```
+User message ──▶ ChatAIController ──▶ ExpenseAgentService (loop, max 6 steps)
+                                         │  ▲
+                          tool request   │  │ tool result (JSON)
+                                         ▼  │
+                                     ExpenseTools ──▶ ExpenseService / MySQL
+                                         │
+                                  OpenAI (gpt-4o-mini)
+```
+
+| Tool | What it does | Writes data? |
+|---|---|---|
+| `get_expenses` | List expenses, filtered by date range / category | No |
+| `get_spending_summary` | Total + per-category breakdown for a date range | No |
+| `draft_expense` | Validates a new expense and returns it as a draft | **No** |
+
+**Human in the loop:** the agent can never save an expense by itself. `draft_expense`
+returns a `pendingExpense` to the frontend, which shows it with **Confirm / Cancel**.
+Only Confirm calls the normal `POST /api/expenses/create` endpoint.
+
+**Safety rails**
+- Tools always run as the authenticated user (email from the JWT, never from the model).
+- `MAX_STEPS` caps the loop, so a confused model can't loop forever or run up costs.
+- Tool errors (bad date, unknown category) go back to the model as readable JSON instead of crashing.
+- Client-sent chat history is limited to user/assistant text, so it can't inject system prompts.
+- OpenAI calls have connect/read timeouts.
+
+**Config**
+
+| Env var | Default | Purpose |
+|---|---|---|
+| `OPENAI_API_KEY` | (required) | OpenAI key |
+| `OPENAI_MODEL` | `gpt-4o-mini` | Model used by the agent |
+
+**Request / response**
+```json
+// POST /api/chat
+{ "message": "I spent 12 on lunch", "history": [{ "role": "user", "content": "hi" }] }
+
+// 200 OK
+{ "response": "Lunch, $12.00, Food, Dec 20. Tap Confirm to save it.",
+  "pendingExpense": { "title": "Lunch", "amount": 12.0, "category": "Food", "date": "2026-12-20" } }
+```
+
+---
+
 ## 📬 API Endpoints
 
 **Base path: `/api`**
