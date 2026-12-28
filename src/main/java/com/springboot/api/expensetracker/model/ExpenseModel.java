@@ -34,6 +34,11 @@ public class ExpenseModel {
 
     private String category;
 
+    /** Expense or refund. The column default fills in rows saved before refunds existed. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20, nullable = false, columnDefinition = "varchar(20) default 'EXPENSE'")
+    private EntryKind kind = EntryKind.EXPENSE;
+
     /** The settled bank transaction this expense stands for, if any. Keeps a purchase from being added twice. */
     @Column(length = 100)
     private String bankTransactionId;
@@ -41,8 +46,17 @@ public class ExpenseModel {
     /** Set only when the bank created this expense; null when the user recorded it and it was matched later. */
     private Long bankConnectionId;
 
+    public EntryKind getKind() {
+        return EntryKind.orDefault(kind);
+    }
+
+    public boolean isRefund() {
+        return getKind() == EntryKind.REFUND;
+    }
+
     @Override
     public String toString() {
-        return "ExpenseModel{id=" + id + ", title='" + title + "', amount=" + amount + ", date=" + date + "}";
+        return "ExpenseModel{id=" + id + ", kind=" + getKind() + ", title='" + title + "', amount=" + amount
+                + ", date=" + date + "}";
     }
 }
