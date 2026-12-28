@@ -43,6 +43,8 @@ public class SecurityConfig {
     private final int resetLimit;
     private final int chatLimit;
     private final int dealsLimit;
+    private final int friendRequestLimit;
+    private final int messageLimit;
     private final int trustedPublicProxies;
     private final UserRepository userRepository;
     private final JdbcTemplate jdbc;
@@ -57,6 +59,8 @@ public class SecurityConfig {
                           @Value("${app.security.rate-limit.reset-per-minute:5}") int resetLimit,
                           @Value("${app.security.rate-limit.chat-per-minute:20}") int chatLimit,
                           @Value("${app.security.rate-limit.deals-per-minute:5}") int dealsLimit,
+                          @Value("${app.security.rate-limit.friend-requests-per-minute:20}") int friendRequestLimit,
+                          @Value("${app.security.rate-limit.messages-per-minute:30}") int messageLimit,
                           @Value("${app.security.trusted-public-proxies:0}") int trustedPublicProxies,
                           UserRepository userRepository,
                           JdbcTemplate jdbc,
@@ -70,6 +74,8 @@ public class SecurityConfig {
         this.resetLimit = resetLimit;
         this.chatLimit = chatLimit;
         this.dealsLimit = dealsLimit;
+        this.friendRequestLimit = friendRequestLimit;
+        this.messageLimit = messageLimit;
         this.trustedPublicProxies = trustedPublicProxies;
         this.userRepository = userRepository;
         this.jdbc = jdbc;
@@ -164,17 +170,19 @@ public class SecurityConfig {
 
     /** Requests allowed per minute for each limited path. Every path gets its own counter. */
     private Map<String, RateLimiter> rateLimits() {
-        return Map.of(
-                "/api/auth/login", perMinute(authLimit),
-                "/api/auth/signup", perMinute(resetLimit),
-                "/api/auth/refresh", perMinute(authLimit * REFRESH_LIMIT_MULTIPLIER),
-                "/api/auth/forgot-password", perMinute(resetLimit),
-                "/api/auth/reset-password", perMinute(resetLimit),
-                "/api/chat", perMinute(chatLimit),
-                "/api/receipts/scan", perMinute(chatLimit),
-                "/api/bank/sync", perMinute(chatLimit),
-                "/api/bank/link-token", perMinute(chatLimit),
-                "/api/deals", perMinute(dealsLimit));
+        return Map.ofEntries(
+                Map.entry("/api/auth/login", perMinute(authLimit)),
+                Map.entry("/api/auth/signup", perMinute(resetLimit)),
+                Map.entry("/api/auth/refresh", perMinute(authLimit * REFRESH_LIMIT_MULTIPLIER)),
+                Map.entry("/api/auth/forgot-password", perMinute(resetLimit)),
+                Map.entry("/api/auth/reset-password", perMinute(resetLimit)),
+                Map.entry("/api/chat", perMinute(chatLimit)),
+                Map.entry("/api/receipts/scan", perMinute(chatLimit)),
+                Map.entry("/api/bank/sync", perMinute(chatLimit)),
+                Map.entry("/api/bank/link-token", perMinute(chatLimit)),
+                Map.entry("/api/deals", perMinute(dealsLimit)),
+                Map.entry("/api/friends/requests", perMinute(friendRequestLimit)),
+                Map.entry("/api/messages", perMinute(messageLimit)));
     }
 
     /** Counted in the database by default, so the limit holds across servers. "memory" counts per server. */

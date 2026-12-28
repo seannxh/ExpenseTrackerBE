@@ -74,7 +74,7 @@ class DealPostsIntegrationTest {
 
         JsonNode one = read(send(get("/api/deals/" + id), sean, null).andExpect(status().isOk()));
         assertEquals("Pets", one.get("category").asText());
-        assertEquals("Sean", one.get("authorName").asText());
+        assertTrue(one.get("authorUsername").asText().startsWith("sean_test"), "posts show the @username");
         assertTrue(one.get("mine").asBoolean());
         assertEquals(0, one.get("score").asInt());
         assertFalse(one.toString().contains("@example.com"), "email must not leak");
@@ -239,7 +239,7 @@ class DealPostsIntegrationTest {
 
         JsonNode blocked = read(send(get("/api/deals/blocked"), me, null).andExpect(status().isOk()));
         assertEquals(1, blocked.size());
-        assertEquals("Pete", blocked.get(0).get("name").asText());
+        assertTrue(blocked.get(0).get("username").asText().startsWith("pete_pest"));
         long blockId = blocked.get(0).get("id").asLong();
 
         send(delete("/api/deals/blocked/" + blockId), pest, null).andExpect(status().isNotFound());

@@ -5,6 +5,8 @@ import com.springboot.api.expensetracker.exception.ApiException;
 import com.springboot.api.expensetracker.model.UserModel;
 import com.springboot.api.expensetracker.repository.UserRepository;
 import com.springboot.api.expensetracker.service.ExpenseServiceImplement;
+import com.springboot.api.expensetracker.social.FriendService;
+import com.springboot.api.expensetracker.social.ProfileService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
@@ -59,6 +61,8 @@ public class DealService {
     private final ModerationDecisionRepository decisions;
     private final ModerationAgent moderator;
     private final UserRepository users;
+    private final ProfileService profiles;
+    private final FriendService friends;
     private final int reportHideThreshold;
     private final Clock clock;
 
@@ -67,16 +71,17 @@ public class DealService {
                        UserBlockRepository blocks, DealCommentRepository comments,
                        DealCommentReportRepository commentReports, DealImageRepository images,
                        DealSaveRepository saves, ModerationDecisionRepository decisions, ModerationAgent moderator, UserRepository users,
+                       ProfileService profiles, FriendService friends,
                        @Value("${app.community.report-hide-threshold:" + DEFAULT_REPORT_HIDE_THRESHOLD + "}") int reportHideThreshold) {
         this(posts, votes, reports, blocks, comments, commentReports, images, saves, decisions, moderator, users,
-                reportHideThreshold, Clock.systemUTC());
+                profiles, friends, reportHideThreshold, Clock.systemUTC());
     }
 
     DealService(DealPostRepository posts, DealVoteRepository votes, DealReportRepository reports,
                 UserBlockRepository blocks, DealCommentRepository comments, DealCommentReportRepository commentReports,
                 DealImageRepository images, DealSaveRepository saves, ModerationDecisionRepository decisions,
                 ModerationAgent moderator,
-                UserRepository users, int reportHideThreshold, Clock clock) {
+                UserRepository users, ProfileService profiles, FriendService friends, int reportHideThreshold, Clock clock) {
         this.posts = posts;
         this.votes = votes;
         this.reports = reports;
@@ -88,6 +93,8 @@ public class DealService {
         this.decisions = decisions;
         this.moderator = moderator;
         this.users = users;
+        this.profiles = profiles;
+        this.friends = friends;
         this.reportHideThreshold = Math.max(1, reportHideThreshold);
         this.clock = clock;
     }
@@ -280,8 +287,8 @@ public class DealService {
         UserModel me = requireUser(email);
         findReadable(postId, me);
         List<DealComment> thread = comments.findThread(postId, DealStatus.VISIBLE, me.getId(), hiddenFor(me));
-        Map<Long, UserModel> authors = authors(thread.stream().map(DealComment::getAuthorId).collect(Collectors.toSet()));
-        return thread.stream().map(c -> toResponse(c, authors.get(c.getAuthorId()), me)).toList();
+        Map<Long, String> authors = profiles.usernamesOf(thread.stream().map(DealComment::getAuthorId).collect(Collectors.toSet()));
+        return thread.stream().map(c -> toResponse(c, authors.getOrDefault(c.getAuthorId(), ProfileService.UNKNOWN), me)).toList();
     }
 
     public CommentResponse addComment(Long postId, CommentRequest request, String email) {
@@ -311,7 +318,7 @@ public class DealService {
         if (c.getStatus() == DealStatus.VISIBLE) {
             posts.addToCommentCount(post.getId(), 1);
         }
-        return toResponse(c, me, me);
+        return toResponse(c, profiles.profileOf(me).getUsername(), me);
     }
 
     public void deleteComment(Long commentId, String email) {
@@ -376,7 +383,10 @@ public class DealService {
         }
     }
 
-    /** Hides every post and reply by this post's author from the caller. The author isn't told. */
+    /**
+     * Hides every post and reply by this post's author from the caller, and ends any friendship or friend request
+     * between them, the same as blocking from their profile. The author isn't told.
+     */
     public void blockAuthor(Long postId, String email) {
         UserModel me = requireUser(email);
         DealPost post = posts.findById(postId).orElseThrow(() -> ApiException.notFound("Deal not found"));
@@ -387,6 +397,7 @@ public class DealService {
         if (authorId.equals(me.getId())) {
             throw ApiException.badRequest("You can't block yourself.");
         }
+        friends.cutTies(me.getId(), authorId);
         if (blocks.existsByBlockerIdAndBlockedId(me.getId(), authorId)) {
             return;
         }
@@ -401,9 +412,10 @@ public class DealService {
     public List<BlockedUserResponse> blocked(String email) {
         UserModel me = requireUser(email);
         List<UserBlock> mine = blocks.findByBlockerIdOrderByCreatedAtDesc(me.getId());
-        Map<Long, UserModel> people = authors(mine.stream().map(UserBlock::getBlockedId).collect(Collectors.toSet()));
+        Map<Long, String> names = profiles.usernamesOf(mine.stream().map(UserBlock::getBlockedId).toList());
         return mine.stream()
-                .map(b -> new BlockedUserResponse(b.getId(), firstName(people.get(b.getBlockedId())), b.getCreatedAt()))
+                .map(b -> new BlockedUserResponse(b.getId(),
+                        names.getOrDefault(b.getBlockedId(), ProfileService.UNKNOWN), b.getCreatedAt()))
                 .toList();
     }
 
@@ -448,6 +460,7 @@ public class DealService {
         }
     }
 
+    /** For the review queue, which only reviewers see. Everyone else sees the @username. */
     static String firstName(UserModel user) {
         if (user == null || user.getName() == null || user.getName().isBlank() || user.getName().contains("@")) {
             return "Ledgerly user";
@@ -639,18 +652,19 @@ public class DealService {
         List<Long> ids = page.stream().map(DealPost::getId).toList();
         Map<Long, Integer> myVotes = votes.findByUserIdAndPostIdIn(me.getId(), ids).stream()
                 .collect(Collectors.toMap(DealVote::getPostId, DealVote::getValue));
-        Map<Long, UserModel> authors = authors(page.stream().map(DealPost::getAuthorId).collect(Collectors.toSet()));
+        Map<Long, String> authors = profiles.usernamesOf(page.stream().map(DealPost::getAuthorId).collect(Collectors.toSet()));
         Set<Long> mySaves = Set.copyOf(saves.findSavedAmong(me.getId(), ids));
         return page.stream().map(p -> new DealPostResponse(p.getId(), p.getTitle(), p.getBody(), p.getCategory(),
                 p.getStore(), p.getUrl(), p.getPrice(), p.getChannel(), p.getCity(), p.getExpiresOn(),
                 p.getVideoUrl(), p.isHasImage(), p.getStatus(),
-                p.getScore(), p.getCommentCount(), firstName(authors.get(p.getAuthorId())), mySaves.contains(p.getId()),
+                p.getScore(), p.getCommentCount(), authors.getOrDefault(p.getAuthorId(), ProfileService.UNKNOWN),
+                mySaves.contains(p.getId()),
                 p.getAuthorId().equals(me.getId()), myVotes.getOrDefault(p.getId(), 0),
                 p.getCreatedAt(), p.getUpdatedAt())).toList();
     }
 
-    private static CommentResponse toResponse(DealComment c, UserModel author, UserModel me) {
-        return new CommentResponse(c.getId(), c.getPostId(), c.getParentId(), c.getBody(), c.getStatus(), firstName(author),
+    private static CommentResponse toResponse(DealComment c, String authorUsername, UserModel me) {
+        return new CommentResponse(c.getId(), c.getPostId(), c.getParentId(), c.getBody(), c.getStatus(), authorUsername,
                 c.getAuthorId().equals(me.getId()), c.getCreatedAt());
     }
 

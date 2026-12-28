@@ -105,7 +105,7 @@ class CommunityRepliesAndModerationIntegrationTest {
         long id = create(author, deal("Milk $2")).get("id").asLong();
 
         JsonNode c = read(send(post("/api/deals/" + id + "/comments"), replier, Map.of("body", "Still on today?")).andExpect(status().isOk()));
-        assertEquals("Ben", c.get("authorName").asText());
+        assertTrue(c.get("authorUsername").asText().startsWith("ben"), "replies show the @username");
         send(post("/api/deals/" + id + "/comments"), author, Map.of("body", "Yes, until Sunday")).andExpect(status().isOk());
         send(post("/api/deals/" + id + "/comments"), author, Map.of("body", " ")).andExpect(status().isBadRequest());
 
