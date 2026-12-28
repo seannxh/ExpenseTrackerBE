@@ -281,7 +281,7 @@ class ApiIntegrationTest {
     }
 
     @Test
-    void changePasswordRequiresCurrentPasswordAndRevokesOldSessions() throws Exception {
+    void changePasswordRequiresCurrentPasswordAndSignsOutEverySession() throws Exception {
         String email = uniqueEmail();
         Session s = signup(email);
 
@@ -296,6 +296,9 @@ class ApiIntegrationTest {
                         .header("Authorization", bearer(s)))
                 .andExpect(status().isOk());
 
+        // The access token used for the change stops working right away, not when it expires.
+        mvc.perform(get("/api/auth/me").header("Authorization", bearer(s)))
+                .andExpect(status().isUnauthorized());
         mvc.perform(jsonPost("/api/auth/refresh", java.util.Map.of("refreshToken", s.refresh())))
                 .andExpect(status().isUnauthorized());
         mvc.perform(jsonPost("/api/auth/login", java.util.Map.of("email", email, "password", "Another123")))
