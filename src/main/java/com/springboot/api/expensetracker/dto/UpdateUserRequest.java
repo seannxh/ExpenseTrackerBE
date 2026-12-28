@@ -1,4 +1,4 @@
-package com.springboot.api.expensetracker.model;
+package com.springboot.api.expensetracker.dto;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -12,7 +12,7 @@ import java.math.BigDecimal;
 
 @Getter
 @Setter
-public class UpdateUserModel {
+public class UpdateUserRequest {
     @Size(min = 2, max = 100, message = "Name must be 2-100 characters")
     private String name;
 

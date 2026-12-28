@@ -1,20 +1,20 @@
 package com.springboot.api.expensetracker.service;
 
 import com.springboot.api.expensetracker.dto.UserProfile;
-import com.springboot.api.expensetracker.model.LoginModel;
-import com.springboot.api.expensetracker.model.SignupModel;
-import com.springboot.api.expensetracker.model.UpdateUserModel;
+import com.springboot.api.expensetracker.dto.LoginRequest;
+import com.springboot.api.expensetracker.dto.SignupRequest;
+import com.springboot.api.expensetracker.dto.UpdateUserRequest;
 import com.springboot.api.expensetracker.model.UserModel;
 
 import java.util.Map;
 
 public interface AuthService {
-    Map<String, String> signup(SignupModel model);
-    Map<String, String> login(LoginModel model);
+    Map<String, String> signup(SignupRequest model);
+    Map<String, String> login(LoginRequest model);
     Map<String, String> refreshToken(String refreshToken);
     void logout(String refreshToken, boolean allDevices, String authenticatedEmail);
     UserProfile me(String email);
-    UserModel updateUser(UpdateUserModel request, String email);
+    UserModel updateUser(UpdateUserRequest request, String email);
     void changePassword(String email, String currentPassword, String newPassword);
     void deleteUser(String email);
 

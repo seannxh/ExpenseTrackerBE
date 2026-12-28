@@ -7,6 +7,8 @@ production, deployed to AWS Elastic Beanstalk by `.github/workflows/deploy.yml` 
 All endpoints live under the **`/api`** prefix (the frontend's `VITE_API_URL` already ends in `/api`).
 Interactive docs: `/swagger-ui/index.html`. Health check: `GET /actuator/health` (and `GET /`).
 
+What the product does and how the whole system fits together: [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md).
+
 ## Errors
 
 Every error has the same JSON body (no stack traces, no internals):
@@ -155,7 +157,7 @@ Optional:
 | `APP_MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | | SMTP settings when `APP_MAIL_PROVIDER=smtp` |
 | `SWAGGER_ENABLED` | `true` | Set `false` to hide Swagger in production |
 
-New tables (`refresh_tokens`, `password_reset_tokens`) and user columns are created automatically by
+New tables (`refresh_tokens`, `password_reset_tokens`, `budgets`) and user columns are created automatically by
 `spring.jpa.hibernate.ddl-auto=update`.
 
 ## Running locally

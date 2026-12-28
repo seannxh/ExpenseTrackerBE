@@ -1,4 +1,4 @@
-package com.springboot.api.expensetracker.model;
+package com.springboot.api.expensetracker.dto;
 
 import javax.validation.Valid;
 import javax.validation.constraints.NotBlank;
@@ -7,7 +7,7 @@ import javax.validation.constraints.Size;
 import java.util.List;
 
 /** Request body of {@code POST /api/chat}. */
-public class ChatAiModel {
+public class ChatRequest {
 
     @NotBlank(message = "Message is required")
     @Size(max = 2000, message = "Message must be at most 2000 characters")
@@ -22,7 +22,7 @@ public class ChatAiModel {
     @Size(max = 64, message = "Timezone is too long")
     private String timezone;
 
-    public ChatAiModel() {}
+    public ChatRequest() {}
 
     public String getTimezone() {
         return timezone;

@@ -2,9 +2,9 @@ package com.springboot.api.expensetracker.controller;
 
 import com.springboot.api.expensetracker.dto.AuthRequests;
 import com.springboot.api.expensetracker.dto.UserProfile;
-import com.springboot.api.expensetracker.model.LoginModel;
-import com.springboot.api.expensetracker.model.SignupModel;
-import com.springboot.api.expensetracker.model.UpdateUserModel;
+import com.springboot.api.expensetracker.dto.LoginRequest;
+import com.springboot.api.expensetracker.dto.SignupRequest;
+import com.springboot.api.expensetracker.dto.UpdateUserRequest;
 import com.springboot.api.expensetracker.service.AuthService;
 import com.springboot.api.expensetracker.service.PasswordResetService;
 import org.springframework.http.ResponseEntity;
@@ -27,12 +27,12 @@ public class AuthUserController {
     }
 
     @PostMapping("/signup")
-    public Map<String, String> signup(@Valid @RequestBody SignupModel request) {
+    public Map<String, String> signup(@Valid @RequestBody SignupRequest request) {
         return authService.signup(request);
     }
 
     @PostMapping("/login")
-    public Map<String, String> login(@Valid @RequestBody LoginModel request) {
+    public Map<String, String> login(@Valid @RequestBody LoginRequest request) {
         return authService.login(request);
     }
 
@@ -56,7 +56,7 @@ public class AuthUserController {
     }
 
     @PutMapping("/update")
-    public ResponseEntity<?> updateUser(@Valid @RequestBody UpdateUserModel request, Authentication auth) {
+    public ResponseEntity<?> updateUser(@Valid @RequestBody UpdateUserRequest request, Authentication auth) {
         authService.updateUser(request, auth.getName());
         return ResponseEntity.ok(Map.of("message", "User updated successfully"));
     }

@@ -1,7 +1,7 @@
 package com.springboot.api.expensetracker.controller;
 
 import com.springboot.api.expensetracker.dto.ChatResponse;
-import com.springboot.api.expensetracker.model.ChatAiModel;
+import com.springboot.api.expensetracker.dto.ChatRequest;
 import com.springboot.api.expensetracker.service.ChatAiService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -28,7 +28,7 @@ public class ChatAIController {
      * here; the client confirms it through {@code POST /api/expenses/create}.
      */
     @PostMapping
-    public ResponseEntity<ChatResponse> chat(@Valid @RequestBody ChatAiModel request, Authentication authentication) {
+    public ResponseEntity<ChatResponse> chat(@Valid @RequestBody ChatRequest request, Authentication authentication) {
         // The user always comes from the verified JWT, never from the request body or the model.
         return ResponseEntity.ok(chatAiService.chat(request.getMessage(), request.getHistory(),
                 request.getTimezone(), authentication.getName()));

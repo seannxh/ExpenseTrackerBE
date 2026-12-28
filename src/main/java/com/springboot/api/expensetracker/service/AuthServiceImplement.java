@@ -4,10 +4,10 @@ import com.springboot.api.expensetracker.repository.BudgetRepository;
 import com.springboot.api.expensetracker.dto.StrongPassword;
 import com.springboot.api.expensetracker.dto.UserProfile;
 import com.springboot.api.expensetracker.exception.ApiException;
-import com.springboot.api.expensetracker.model.LoginModel;
+import com.springboot.api.expensetracker.dto.LoginRequest;
 import com.springboot.api.expensetracker.model.RefreshToken;
-import com.springboot.api.expensetracker.model.SignupModel;
-import com.springboot.api.expensetracker.model.UpdateUserModel;
+import com.springboot.api.expensetracker.dto.SignupRequest;
+import com.springboot.api.expensetracker.dto.UpdateUserRequest;
 import com.springboot.api.expensetracker.model.UserModel;
 import com.springboot.api.expensetracker.repository.ExpenseRepository;
 import com.springboot.api.expensetracker.repository.PasswordResetTokenRepository;
@@ -73,7 +73,7 @@ public class AuthServiceImplement implements AuthService {
 
     @Override
     @Transactional
-    public Map<String, String> signup(SignupModel request) {
+    public Map<String, String> signup(SignupRequest request) {
         String email = TokenHasher.normalizeEmail(request.getEmail());
         if (userRepository.findByEmailIgnoreCase(email).isPresent()) {
             throw ApiException.conflict("Email is already registered");
@@ -94,7 +94,7 @@ public class AuthServiceImplement implements AuthService {
 
     @Override
     @Transactional(noRollbackFor = ApiException.class)
-    public Map<String, String> login(LoginModel request) {
+    public Map<String, String> login(LoginRequest request) {
         String email = TokenHasher.normalizeEmail(request.getEmail());
         UserModel user = userRepository.findByEmailIgnoreCase(email).orElse(null);
 
@@ -210,7 +210,7 @@ public class AuthServiceImplement implements AuthService {
 
     @Override
     @Transactional
-    public UserModel updateUser(UpdateUserModel request, String email) {
+    public UserModel updateUser(UpdateUserRequest request, String email) {
         UserModel user = requireUser(email);
 
         if (request.getName() != null && !request.getName().isBlank()) {
