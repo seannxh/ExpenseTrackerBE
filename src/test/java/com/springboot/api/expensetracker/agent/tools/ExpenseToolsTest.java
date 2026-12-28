@@ -1,5 +1,6 @@
 package com.springboot.api.expensetracker.agent.tools;
 
+import com.springboot.api.expensetracker.model.EntryKind;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.dto.CategoryTotal;
@@ -41,7 +42,7 @@ class ExpenseToolsTest {
     }
 
     private static ExpenseResponse expense(long id, String title, double amount, String category, String date) {
-        return new ExpenseResponse(id, title, amount, category, LocalDate.parse(date));
+        return new ExpenseResponse(id, title, amount, category, LocalDate.parse(date), EntryKind.EXPENSE);
     }
 
     // ---------- registry ----------

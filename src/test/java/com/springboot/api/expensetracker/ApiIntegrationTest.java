@@ -562,6 +562,37 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void refundsComeOffTheirCategory_andAreNotCountedAsPurchases() throws Exception {
+        Session s = signup(uniqueEmail());
+        createExpense(s, "Shoes", 120, "Clothing", "2025-04-02");
+        createExpense(s, "Groceries", 60, "Groceries", "2025-04-05");
+        String refund = mvc.perform(post("/api/expenses/create").header("Authorization", bearer(s))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Shoes returned\",\"amount\":120,\"category\":\"Clothing\","
+                                + "\"date\":\"2025-04-09\",\"kind\":\"REFUND\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.kind").value("REFUND"))
+                .andExpect(jsonPath("$.amount").value(120.0))
+                .andReturn().getResponse().getContentAsString();
+        long refundId = json.readTree(refund).get("id").asLong();
+
+        mvc.perform(get("/api/expenses/dashboard").param("startDate", "2025-04-01").param("endDate", "2025-04-30")
+                        .header("Authorization", bearer(s)))
+                .andExpect(jsonPath("$.totalSpent").value(60.0))
+                .andExpect(jsonPath("$.expenseCount").value(2))
+                .andExpect(jsonPath("$.monthly[0].total").value(60.0));
+
+        // An edit that leaves the kind out, as older clients do, keeps it a refund.
+        mvc.perform(put("/api/expenses/" + refundId).header("Authorization", bearer(s)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Shoes returned\",\"amount\":100,\"category\":\"Clothing\",\"date\":\"2025-04-09\"}"))
+                .andExpect(jsonPath("$.kind").value("REFUND"));
+        mvc.perform(get("/api/expenses/export").header("Authorization", bearer(s)))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("-100.00")));
+        mvc.perform(get("/api/expenses/myexpense").header("Authorization", bearer(s)))
+                .andExpect(jsonPath("$[?(@.title == 'Groceries')].kind").value("EXPENSE"));
+    }
+
+    @Test
     void dashboardRejectsInvalidRanges() throws Exception {
         Session s = signup(uniqueEmail());
         mvc.perform(get("/api/expenses/dashboard").param("startDate", "2025-03-01").param("endDate", "2025-01-01")

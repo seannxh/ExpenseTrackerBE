@@ -2,6 +2,7 @@ package com.springboot.api.expensetracker.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.springboot.api.expensetracker.model.EntryKind;
 
 import javax.validation.constraints.DecimalMax;
 import javax.validation.constraints.DecimalMin;
@@ -28,5 +29,16 @@ public record ExpenseRequest(
 
         @NotNull(message = "Date is required (yyyy-MM-dd)")
         @JsonDeserialize(using = LenientLocalDateDeserializer.class)
-        LocalDate date) {
+        LocalDate date,
+
+        /** EXPENSE or REFUND. Left out, it is an expense, so older clients keep working. */
+        EntryKind kind) {
+
+    public ExpenseRequest(String title, Double amount, String category, LocalDate date) {
+        this(title, amount, category, date, EntryKind.EXPENSE);
+    }
+
+    public EntryKind kindOrDefault() {
+        return EntryKind.orDefault(kind);
+    }
 }

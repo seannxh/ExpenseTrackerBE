@@ -15,6 +15,11 @@ import java.util.List;
 import java.util.Optional;
 
 public interface ExpenseRepository extends JpaRepository<ExpenseModel, Long>, JpaSpecificationExecutor<ExpenseModel> {
+
+    /** A row's effect on spending: expenses add, refunds take away. */
+    String NET_AMOUNT = "case when e.kind = com.springboot.api.expensetracker.model.EntryKind.REFUND "
+            + "then -e.amount else e.amount end";
+
     List<ExpenseModel> findByUser(UserModel user);
 
     /** Ownership-scoped lookup: another user's id simply is not found. */
@@ -25,12 +30,17 @@ public interface ExpenseRepository extends JpaRepository<ExpenseModel, Long>, Jp
     @Query("delete from ExpenseModel e where e.user = :user")
     void deleteByUser(@Param("user") UserModel user);
 
-    long countByUserAndDateBetween(UserModel user, LocalDate start, LocalDate end);
+    /** Counts expenses only. A refund is money coming back, not another purchase. */
+    @Query("select count(e) from ExpenseModel e where e.user = :user and e.date between :start and :end "
+            + "and (e.kind is null or e.kind <> com.springboot.api.expensetracker.model.EntryKind.REFUND)")
+    long countExpenses(@Param("user") UserModel user,
+                       @Param("start") LocalDate start,
+                       @Param("end") LocalDate end);
 
-    /** Rows of [category, total], largest first. */
-    @Query("select e.category, sum(e.amount) from ExpenseModel e "
+    /** Rows of [category, net total], largest first. Refunds are taken off their own category. */
+    @Query("select e.category, sum(" + NET_AMOUNT + ") from ExpenseModel e "
             + "where e.user = :user and e.date between :start and :end "
-            + "group by e.category order by sum(e.amount) desc")
+            + "group by e.category order by sum(" + NET_AMOUNT + ") desc")
     List<Object[]> sumByCategory(@Param("user") UserModel user,
                                  @Param("start") LocalDate start,
                                  @Param("end") LocalDate end);
@@ -53,8 +63,8 @@ public interface ExpenseRepository extends JpaRepository<ExpenseModel, Long>, Jp
                        @Param("end") LocalDate end,
                        @Param("category") String category);
 
-    /** Rows of [year, month, total]. */
-    @Query("select year(e.date), month(e.date), sum(e.amount) from ExpenseModel e "
+    /** Rows of [year, month, net total]. */
+    @Query("select year(e.date), month(e.date), sum(" + NET_AMOUNT + ") from ExpenseModel e "
             + "where e.user = :user and e.date between :start and :end "
             + "group by year(e.date), month(e.date)")
     List<Object[]> sumByMonth(@Param("user") UserModel user,
