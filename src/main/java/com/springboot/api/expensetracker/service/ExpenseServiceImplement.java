@@ -31,55 +31,26 @@ public class ExpenseServiceImplement implements ExpenseService {
         return expenseRepository.save(expense);
     }
 
-    //Created a method to trasnform messy category input from user to clean
-    private String formatAndValidateCategory(String rawCategory) {
+    // Single list of allowed categories, shared with the AI agent's add_expense tool.
+    public static final List<String> ALLOWED_CATEGORIES = List.of(
+            "Food", "Rent", "Utilities", "Entertainment", "Transport", "Healthcare", "Savings", "Other",
+            "Groceries", "Dining Out", "Gas", "Public Transit", "Internet", "Phone", "Insurance",
+            "Credit Card Payment", "Student Loan", "Mortgage", "Childcare", "Clothing", "Personal Care",
+            "Subscriptions", "Travel", "Gym", "Pets", "Gifts", "Charity", "Taxes", "Home Maintenance",
+            "Car Maintenance", "Education", "Investments", "Emergency Fund"
+    );
+
+    // Turns messy category input ("  dining out ") into the canonical name ("Dining Out").
+    // Matching is case-insensitive so multi-word categories validate correctly.
+    public static String formatAndValidateCategory(String rawCategory) {
         if (rawCategory == null || rawCategory.trim().isEmpty()) {
             throw new IllegalArgumentException("Category cannot be empty.");
         }
-
-        String formatted = rawCategory.trim().toLowerCase();
-        formatted = formatted.substring(0, 1).toUpperCase() + formatted.substring(1);
-
-        List<String> allowed = List.of(
-                "Food",
-                "Rent",
-                "Utilities",
-                "Entertainment",
-                "Transport",
-                "Healthcare",
-                "Savings",
-                "Other",
-                "Groceries",
-                "Dining Out",
-                "Gas",
-                "Public Transit",
-                "Internet",
-                "Phone",
-                "Insurance",
-                "Credit Card Payment",
-                "Student Loan",
-                "Mortgage",
-                "Childcare",
-                "Clothing",
-                "Personal Care",
-                "Subscriptions",
-                "Travel",
-                "Gym",
-                "Pets",
-                "Gifts",
-                "Charity",
-                "Taxes",
-                "Home Maintenance",
-                "Car Maintenance",
-                "Education",
-                "Investments",
-                "Emergency Fund"
-        );
-
-        if (!allowed.contains(formatted)) {
-            throw new IllegalArgumentException("Invalid category: " + formatted);
-        }
-        return formatted;
+        String cleaned = rawCategory.trim().replaceAll("\\s+", " ");
+        return ALLOWED_CATEGORIES.stream()
+                .filter(c -> c.equalsIgnoreCase(cleaned))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Invalid category: " + cleaned));
     }
 
     @Override
