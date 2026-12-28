@@ -1,8 +1,8 @@
 package com.springboot.api.expensetracker.community;
 
-import javax.validation.constraints.Max;
-import javax.validation.constraints.Min;
-import javax.validation.constraints.NotNull;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
 
 /** 1 = upvote, -1 = downvote, 0 = clear your vote. */
 public record VoteRequest(

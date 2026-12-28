@@ -1,7 +1,7 @@
 package com.springboot.api.expensetracker.dto;
 
-import javax.validation.constraints.NotBlank;
-import javax.validation.constraints.Size;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 /** Request bodies for the auth endpoints that are not covered by the legacy model classes. */
 public final class AuthRequests {

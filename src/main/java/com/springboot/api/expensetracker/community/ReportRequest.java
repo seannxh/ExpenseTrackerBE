@@ -1,7 +1,7 @@
 package com.springboot.api.expensetracker.community;
 
-import javax.validation.constraints.NotNull;
-import javax.validation.constraints.Size;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 /** Body for reporting a post. {@code note} is optional extra detail for the reviewer. */
 public record ReportRequest(

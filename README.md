@@ -1,6 +1,6 @@
 # ExpenseTracker API
 
-Spring Boot 2.7 (Java 17) REST API for personal expense tracking: server-side sessions in HttpOnly cookies (2-hour session ID, 30-day rotating refresh ID), Google login,
+Spring Boot 3.5 (Java 17) REST API for personal expense tracking: server-side sessions in HttpOnly cookies (2-hour session ID, 30-day rotating refresh ID), Google login,
 per-user expenses, a dashboard summary, CSV export and an optional OpenAI budgeting chat. MySQL (Amazon RDS) in
 production, deployed to AWS Elastic Beanstalk by `.github/workflows/deploy.yml` on push to `main`.
 

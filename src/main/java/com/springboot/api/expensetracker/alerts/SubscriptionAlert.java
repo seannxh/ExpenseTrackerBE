@@ -3,7 +3,7 @@ package com.springboot.api.expensetracker.alerts;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-import javax.persistence.*;
+import jakarta.persistence.*;
 import java.time.Instant;
 import java.time.LocalDate;
 

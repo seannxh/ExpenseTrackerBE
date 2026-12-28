@@ -22,10 +22,11 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 import org.springframework.web.cors.CorsConfigurationSource;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Set;
@@ -105,6 +106,9 @@ public class SecurityConfig {
                 .cors(c -> c.configurationSource(cors))
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfTokens())
+                        // The frontend sends the cookie's value as it is. Spring Security 6 otherwise expects a
+                        // masked copy of the token in the header and refuses the plain one.
+                        .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
                         .requireCsrfProtectionMatcher(SecurityConfig::needsCsrfCheck))
 
                 // API clients (XHR) must get 401 JSON, not a 302 to Google; only the OAuth routes may redirect.
@@ -115,18 +119,18 @@ public class SecurityConfig {
                 )
 
                 .authorizeHttpRequests(auth -> auth
-                        .antMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .antMatchers("/", "/favicon.ico", "/error",
+                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        .requestMatchers("/", "/favicon.ico", "/error",
                                 "/swagger-ui/**", "/v3/api-docs/**", "/v3/api-docs.yaml",
                                 "/actuator/health", "/actuator/health/**",
                                 "/oauth2/**", "/login/oauth2/**").permitAll()
                         // Only the credential-less auth endpoints are public; /me, /update, /change-password,
                         // /delete require a live session.
-                        .antMatchers(HttpMethod.POST,
+                        .requestMatchers(HttpMethod.POST,
                                 "/api/auth/signup", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout",
                                 "/api/auth/oauth/exchange",
                                 "/api/auth/forgot-password", "/api/auth/reset-password").permitAll()
-                        .antMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
                         .anyRequest().authenticated()
                 )
 

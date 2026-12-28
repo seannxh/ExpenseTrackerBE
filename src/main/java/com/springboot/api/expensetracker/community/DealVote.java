@@ -4,7 +4,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import javax.persistence.*;
+import jakarta.persistence.*;
 
 /** One person's vote on one post: +1 or -1. Clearing a vote deletes the row. */
 @Getter

@@ -3,8 +3,10 @@ package com.springboot.api.expensetracker.community;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
-import javax.persistence.*;
+import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -47,6 +49,8 @@ public class DealPost {
     private BigDecimal price;
 
     @Enumerated(EnumType.STRING)
+
+    @JdbcTypeCode(SqlTypes.VARCHAR) // a plain varchar, as before Hibernate 6, not a MySQL ENUM
     @Column(nullable = false, length = 20)
     private DealChannel channel;
 
@@ -65,6 +69,8 @@ public class DealPost {
     private LocalDate expiresOn;
 
     @Enumerated(EnumType.STRING)
+
+    @JdbcTypeCode(SqlTypes.VARCHAR) // a plain varchar, as before Hibernate 6, not a MySQL ENUM
     @Column(nullable = false, length = 20)
     private DealStatus status = DealStatus.VISIBLE;
 

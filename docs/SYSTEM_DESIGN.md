@@ -54,7 +54,7 @@ flowchart LR
 | Layer | Technology |
 |---|---|
 | Web app | React 19, TypeScript, Vite, Tailwind CSS 4, Recharts, Axios |
-| API | Java 17, Spring Boot 2.7, Spring Security, Spring Data JPA |
+| API | Java 17, Spring Boot 3.5, Spring Security, Spring Data JPA |
 | Data | MySQL in production, in-memory H2 in tests |
 | AI | Chat completions with tool calling and image input (default `gpt-4o-mini`) |
 | Banks | Plaid (Link and Transactions) |
@@ -197,7 +197,7 @@ and, whenever the app opens, asks Plaid what changed since last time.
 
 | Limit | Why it matters | Next step |
 |---|---|---|
-| Spring Boot 2.7 | Out of free support | Upgrade to 3.x (`javax` becomes `jakarta`) |
+| Spring Boot 3.5 | Its free support ended in June 2026 | Upgrade to 4.x |
 | The app loads every expense at once | Slow after years of data | Load by month; the paged API already exists |
 | Notices appear only while the app is open | No nudge when it is closed | Weekly email, which needs SMTP and a scheduler |
 | `TRUSTED_PUBLIC_PROXIES` is unmeasured on Render | Users could share one login limit | Check the header on the live service |

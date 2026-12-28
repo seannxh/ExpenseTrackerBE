@@ -4,7 +4,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import javax.persistence.*;
+import jakarta.persistence.*;
 
 /**
  * The one photo on a deal. Kept in the database for now so no storage service is needed; the app shrinks photos to
@@ -31,6 +31,8 @@ public class DealImage {
 
     @Lob
     @Basic(fetch = FetchType.LAZY)
-    @Column(nullable = false)
+    // A length this large makes Hibernate 6 use LONGBLOB on MySQL, as Hibernate 5 did. Without it the column would be
+    // TINYBLOB, which holds only 255 bytes.
+    @Column(nullable = false, length = Integer.MAX_VALUE)
     private byte[] data;
 }
