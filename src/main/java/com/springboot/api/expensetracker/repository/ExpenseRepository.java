@@ -3,9 +3,41 @@ package com.springboot.api.expensetracker.repository;
 import com.springboot.api.expensetracker.model.ExpenseModel;
 import com.springboot.api.expensetracker.model.UserModel;
 import org.springframework.data.jpa.repository.JpaRepository;
-import java.util.List;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
-public interface ExpenseRepository extends JpaRepository<ExpenseModel, Long> {
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+
+public interface ExpenseRepository extends JpaRepository<ExpenseModel, Long>, JpaSpecificationExecutor<ExpenseModel> {
     List<ExpenseModel> findByUser(UserModel user);
 
+    /** Ownership-scoped lookup: another user's id simply is not found. */
+    Optional<ExpenseModel> findByIdAndUser(Long id, UserModel user);
+
+    @Transactional
+    @Modifying
+    void deleteByUser(UserModel user);
+
+    long countByUserAndDateBetween(UserModel user, LocalDate start, LocalDate end);
+
+    /** Rows of [category, total], largest first. */
+    @Query("select e.category, sum(e.amount) from ExpenseModel e "
+            + "where e.user = :user and e.date between :start and :end "
+            + "group by e.category order by sum(e.amount) desc")
+    List<Object[]> sumByCategory(@Param("user") UserModel user,
+                                 @Param("start") LocalDate start,
+                                 @Param("end") LocalDate end);
+
+    /** Rows of [year, month, total]. */
+    @Query("select year(e.date), month(e.date), sum(e.amount) from ExpenseModel e "
+            + "where e.user = :user and e.date between :start and :end "
+            + "group by year(e.date), month(e.date)")
+    List<Object[]> sumByMonth(@Param("user") UserModel user,
+                              @Param("start") LocalDate start,
+                              @Param("end") LocalDate end);
 }

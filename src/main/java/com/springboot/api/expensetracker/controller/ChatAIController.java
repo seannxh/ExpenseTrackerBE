@@ -6,6 +6,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import javax.validation.Valid;
 import java.util.Map;
 
 @RestController
@@ -19,9 +20,8 @@ public class ChatAIController {
     }
 
     @PostMapping
-    public ResponseEntity<?> chat(@RequestBody ChatAiModel request, Authentication authentication) {
-        String userEmail = authentication.getName();
-        String reply = chatAIService.getAIResponse(request.getMessage(), userEmail);
+    public ResponseEntity<?> chat(@Valid @RequestBody ChatAiModel request, Authentication authentication) {
+        String reply = chatAIService.getAIResponse(request.getMessage(), authentication.getName());
         return ResponseEntity.ok(Map.of("response", reply));
     }
 }

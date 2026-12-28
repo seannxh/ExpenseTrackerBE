@@ -1,12 +1,14 @@
 package com.springboot.api.expensetracker.model;
 
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 
 import javax.persistence.*;
-import java.util.Date;
+import java.time.LocalDate;
 
 @Entity
-@Data
+@Getter
+@Setter
 public class ExpenseModel {
     @Id
     @GeneratedValue
@@ -15,8 +17,7 @@ public class ExpenseModel {
     private String title;
     private Double amount;
 
-    @Temporal(TemporalType.DATE)
-    private Date date;
+    private LocalDate date;
 
     @ManyToOne
     @JoinColumn(name = "user_id", columnDefinition = "BIGINT")
@@ -26,13 +27,6 @@ public class ExpenseModel {
 
     @Override
     public String toString() {
-        return "ExpenseModel{" +
-                "id=" + id +
-                ", title='" + title + '\'' +
-                ", amount=" + amount +
-                ", date=" + date +
-                ", user=" + user +
-                '}';
+        return "ExpenseModel{id=" + id + ", title='" + title + "', amount=" + amount + ", date=" + date + "}";
     }
 }
-
