@@ -26,6 +26,17 @@ create table budgets (
     primary key (id)
 ) engine=InnoDB;
 
+create table conversations (
+    id bigint not null auto_increment,
+    created_at datetime(6) not null,
+    high_read_up_to bigint not null,
+    high_user_id bigint,
+    last_message_at datetime(6),
+    low_read_up_to bigint not null,
+    low_user_id bigint,
+    primary key (id)
+) engine=InnoDB;
+
 create table deal_comment_reports (
     id bigint not null auto_increment,
     comment_id bigint not null,
@@ -103,6 +114,16 @@ create table deal_votes (
     primary key (id)
 ) engine=InnoDB;
 
+create table direct_messages (
+    id bigint not null auto_increment,
+    body varchar(1000),
+    conversation_id bigint,
+    created_at datetime(6) not null,
+    sender_id bigint,
+    shared_post_id bigint,
+    primary key (id)
+) engine=InnoDB;
+
 create table expense_model (
     id bigint not null,
     amount double precision,
@@ -116,11 +137,37 @@ create table expense_model (
     primary key (id)
 ) engine=InnoDB;
 
+create table friend_requests (
+    id bigint not null auto_increment,
+    created_at datetime(6) not null,
+    recipient_id bigint,
+    sender_id bigint,
+    primary key (id)
+) engine=InnoDB;
+
+create table friendships (
+    id bigint not null auto_increment,
+    created_at datetime(6) not null,
+    high_user_id bigint,
+    low_user_id bigint,
+    primary key (id)
+) engine=InnoDB;
+
 create table hibernate_sequence (
     next_val bigint
 ) engine=InnoDB;
 
 insert into hibernate_sequence values ( 1 );
+
+create table message_reports (
+    id bigint not null auto_increment,
+    created_at datetime(6) not null,
+    message_id bigint,
+    note varchar(500),
+    reason varchar(30) not null,
+    reporter_id bigint,
+    primary key (id)
+) engine=InnoDB;
 
 create table moderation_decisions (
     id bigint not null auto_increment,
@@ -156,6 +203,7 @@ create table refresh_tokens (
     created_at datetime(6),
     expires_at datetime(6) not null,
     revoked bit not null,
+    rotated_at datetime(6),
     token_hash varchar(64) not null,
     user_id bigint not null,
     primary key (id)
@@ -191,7 +239,25 @@ create table user_details (
     name varchar(255),
     password varchar(255),
     subscription_alerts bit,
-    token_version integer,
+    primary key (id)
+) engine=InnoDB;
+
+create table user_profiles (
+    id bigint not null auto_increment,
+    created_at datetime(6) not null,
+    user_id bigint,
+    username varchar(20) not null,
+    username_changed_at datetime(6),
+    primary key (id)
+) engine=InnoDB;
+
+create table user_sessions (
+    id bigint not null auto_increment,
+    created_at datetime(6),
+    expires_at datetime(6) not null,
+    refresh_token_id bigint,
+    token_hash varchar(64) not null,
+    user_id bigint not null,
     primary key (id)
 ) engine=InnoDB;
 
@@ -216,6 +282,10 @@ create table watched_items (
 create index IDXe5p8hfqq6638yv82wmgt0ybeb on bank_connections (user_id);
 
 alter table budgets add constraint UKpbr5d2rm7ypq7ip5wr0yg3ygx unique (user_id, category);
+
+create index ix_conversations_high on conversations (high_user_id);
+
+alter table conversations add constraint uk_conversations_pair unique (low_user_id, high_user_id);
 
 create index ix_deal_comment_reports_reporter on deal_comment_reports (reporter_id);
 
@@ -245,7 +315,19 @@ create index ix_deal_votes_user on deal_votes (user_id);
 
 alter table deal_votes add constraint uk_deal_vote_post_user unique (post_id, user_id);
 
+create index ix_direct_messages_conversation on direct_messages (conversation_id, id);
+
 alter table expense_model add constraint uk_expense_user_bank_tx unique (user_id, bank_transaction_id);
+
+create index ix_friend_requests_recipient on friend_requests (recipient_id);
+
+alter table friend_requests add constraint uk_friend_requests_pair unique (sender_id, recipient_id);
+
+create index ix_friendships_high on friendships (high_user_id);
+
+alter table friendships add constraint uk_friendships_pair unique (low_user_id, high_user_id);
+
+alter table message_reports add constraint uk_message_reports_pair unique (message_id, reporter_id);
 
 create index ix_moderation_target on moderation_decisions (target_type, target_id, created_at);
 
@@ -267,8 +349,40 @@ alter table user_blocks add constraint uk_user_block_pair unique (blocker_id, bl
 
 alter table user_details add constraint UK_4d9rdl7d52k8x3etihxlaujvh unique (email);
 
+alter table user_profiles add constraint uk_user_profiles_user unique (user_id);
+
+alter table user_profiles add constraint uk_user_profiles_username unique (username);
+
+create index IDX9gj3ftfxf5uar38kcnby1vkbk on user_sessions (user_id);
+
+create index IDX64x3rib7ig5j584gt09lqe39e on user_sessions (refresh_token_id);
+
+alter table user_sessions add constraint UK_knsbk3ar7u5tjk79txuguwy75 unique (token_hash);
+
 create index ix_watched_items_user on watched_items (user_id);
 
+alter table conversations add constraint FKfofxplv6tjr2whe7obb3ysea foreign key (high_user_id) references user_details (id) on delete cascade;
+
+alter table conversations add constraint FKpnd2fx02ucf9ias3r292pauef foreign key (low_user_id) references user_details (id) on delete cascade;
+
+alter table direct_messages add constraint FK3db96blcdim1wl7ac5q4s3cy4 foreign key (conversation_id) references conversations (id) on delete cascade;
+
+alter table direct_messages add constraint FKm7n2td1ah4ny5lr44po9p8lg8 foreign key (sender_id) references user_details (id) on delete cascade;
+
 alter table expense_model add constraint FKdhst69gl52v0rit2bqhbbeusf foreign key (user_id) references user_details (id);
+
+alter table friend_requests add constraint FKnqwna6vf7p1dpkg2lop4e3xp7 foreign key (recipient_id) references user_details (id) on delete cascade;
+
+alter table friend_requests add constraint FK26uku7ujwwodkb7q1acylvwy8 foreign key (sender_id) references user_details (id) on delete cascade;
+
+alter table friendships add constraint FKbdpnp1p02lh8timdhnlyt59iq foreign key (high_user_id) references user_details (id) on delete cascade;
+
+alter table friendships add constraint FK7f5vhvwp5hum9qj7awir7mpu4 foreign key (low_user_id) references user_details (id) on delete cascade;
+
+alter table message_reports add constraint FKmsfiarvucfsewg0lajya6gwxv foreign key (message_id) references direct_messages (id) on delete cascade;
+
+alter table message_reports add constraint FKe9x16b07lov817h4h1dpra07o foreign key (reporter_id) references user_details (id) on delete cascade;
+
+alter table user_profiles add constraint FKl6qjmpnyrf4n1m60ohgesgx1x foreign key (user_id) references user_details (id) on delete cascade;
 
 alter table watched_items add constraint FKgl7h0r2bxkknhfx6gn4np3tgc foreign key (user_id) references user_details (id) on delete cascade;
