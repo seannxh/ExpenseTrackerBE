@@ -25,6 +25,8 @@ public interface ExpenseRepository extends JpaRepository<ExpenseModel, Long>, Jp
 
     List<ExpenseModel> findByUser(UserModel user);
 
+    List<ExpenseModel> findByUserAndDateBetween(UserModel user, LocalDate start, LocalDate end);
+
     /** Ownership-scoped lookup: another user's id simply is not found. */
     Optional<ExpenseModel> findByIdAndUser(Long id, UserModel user);
 

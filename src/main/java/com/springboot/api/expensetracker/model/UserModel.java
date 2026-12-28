@@ -56,6 +56,9 @@ public class UserModel {
     @JsonIgnore
     private Boolean emailVerified;
 
+    /** Emails a few days before a subscription renews. Null (never changed) means on. */
+    private Boolean subscriptionAlerts;
+
     @Override
     public String toString() {
         // Deliberately excludes the password hash.
@@ -72,6 +75,10 @@ public class UserModel {
 
     public void revokeAccessTokens() {
         tokenVersion = tokenVersionOrZero() + 1;
+    }
+
+    public boolean wantsSubscriptionAlerts() {
+        return !Boolean.FALSE.equals(subscriptionAlerts);
     }
 
     public boolean hasVerifiedEmail() {
