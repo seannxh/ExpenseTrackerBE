@@ -40,6 +40,7 @@ class BankImportIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired BankConnectionRepository connections;
+    @Autowired com.springboot.api.expensetracker.repository.DepositRepository deposits;
     @MockBean PlaidClient plaid;
     private String bearer;
     private String access;
@@ -183,6 +184,54 @@ class BankImportIntegrationTest {
         bearer = signUp();
         connect("ins_1");
         sync().andExpect(jsonPath("$.added.length()").value(1));
+    }
+
+    @Test
+    void refundsLowerTheCategory_andMoneyInStaysApart() throws Exception {
+        String body = "{\"title\":\"Birthday cash\",\"amount\":50,\"kind\":\"Deposit\",\"date\":\"2026-12-02\"}";
+        call(post("/api/deposits").contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isCreated());
+        connect("ins_1");
+        when(plaid.sync(access, null)).thenReturn(page(List.of(
+                t("1", "2026-12-01", "80", "Corner Market", "FOOD_AND_DRINK", "FOOD_AND_DRINK_GROCERIES"),
+                t("2", "2026-12-03", "-30", "Corner Market", "FOOD_AND_DRINK", "FOOD_AND_DRINK_GROCERIES"),
+                t("3", "2026-12-04", "-2000", "Payroll", "INCOME", "INCOME_WAGES"),
+                t("4", "2026-12-04", "-50", "ATM deposit", "TRANSFER_IN", "TRANSFER_IN_DEPOSIT"),
+                t("5", "2026-12-04", "-75", "Zelle", "TRANSFER_IN", "TRANSFER_IN_ACCOUNT_TRANSFER"),
+                t("6", "2026-12-04", "-400", "Payment thank you", "LOAN_PAYMENTS", "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT"),
+                t("7", "2026-12-04", "-9", "Unknown credit", "", "")), List.of(), List.of(), "c1", false));
+        sync().andExpect(jsonPath("$.added.length()").value(2)).andExpect(jsonPath("$.moneyIn").value(1));
+
+        call(get("/api/expenses/summary-by-category")).andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].total").value(50.0));
+        call(get("/api/deposits")).andExpect(jsonPath("$.length()").value(2)) // the cash was matched, not repeated
+                .andExpect(jsonPath("$[0].kind").value("Pay")).andExpect(jsonPath("$[0].amount").value(2000.0))
+                .andExpect(jsonPath("$[1].title").value("Birthday cash"));
+
+        when(plaid.sync(access, "c1")).thenReturn(page(List.of(), List.of(t("3", "2026-12-05", "-2100", "Payroll", "INCOME", "INCOME_WAGES")),
+                List.of(), "c2", false));
+        sync();
+        call(get("/api/deposits")).andExpect(jsonPath("$[0].amount").value(2100.0)).andExpect(jsonPath("$[0].date").value("2026-12-05"));
+    }
+
+    @Test
+    void refundsAndMoneyInCanBeEnteredByHand_andArePrivate() throws Exception {
+        call(post("/api/expenses/create").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"Shoes\",\"amount\":30,\"category\":\"Clothing\",\"date\":\"2026-12-10\",\"refund\":true}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.amount").value(-30.0));
+        String pay = "{\"title\":\"Pay\",\"amount\":%s,\"kind\":\"%s\",\"date\":\"2026-12-10\"}";
+        call(post("/api/deposits").contentType(MediaType.APPLICATION_JSON).content(String.format(pay, "-5", "Pay"))).andExpect(status().isBadRequest());
+        call(post("/api/deposits").contentType(MediaType.APPLICATION_JSON).content(String.format(pay, "5", "Loot"))).andExpect(status().isBadRequest());
+        long id = json.readTree(call(post("/api/deposits").contentType(MediaType.APPLICATION_JSON).content(String.format(pay, "1200.50", "Pay")))
+                .andReturn().getResponse().getContentAsString()).get("id").asLong();
+        String owner = bearer;
+        bearer = signUp();
+        call(delete("/api/deposits/" + id)).andExpect(status().isNotFound());
+        call(put("/api/deposits/" + id).contentType(MediaType.APPLICATION_JSON).content(String.format(pay, "1", "Pay"))).andExpect(status().isNotFound());
+        call(get("/api/deposits")).andExpect(jsonPath("$.length()").value(0));
+        bearer = owner;
+        call(put("/api/deposits/" + id).contentType(MediaType.APPLICATION_JSON).content(String.format(pay, "1300", "Pay"))).andExpect(jsonPath("$.amount").value(1300));
+        call(delete("/api/auth/delete")).andExpect(status().is2xxSuccessful());
+        assertFalse(deposits.existsById(id));
+        mvc.perform(get("/api/deposits")).andExpect(status().isUnauthorized());
     }
 
     @Test

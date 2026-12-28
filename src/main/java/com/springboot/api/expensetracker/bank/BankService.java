@@ -2,8 +2,10 @@ package com.springboot.api.expensetracker.bank;
 
 import com.springboot.api.expensetracker.dto.ExpenseResponse;
 import com.springboot.api.expensetracker.exception.ApiException;
+import com.springboot.api.expensetracker.model.Deposit;
 import com.springboot.api.expensetracker.model.ExpenseModel;
 import com.springboot.api.expensetracker.model.UserModel;
+import com.springboot.api.expensetracker.repository.DepositRepository;
 import com.springboot.api.expensetracker.repository.ExpenseRepository;
 import com.springboot.api.expensetracker.repository.UserRepository;
 import org.slf4j.Logger;
@@ -12,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
@@ -48,8 +51,11 @@ public class BankService {
     public record Status(boolean enabled, List<ConnectionView> connections) {
     }
 
-    /** @param preparing the bank is still gathering history; ask again shortly */
-    public record SyncResult(List<ExpenseResponse> added, int removed, boolean preparing, List<ConnectionView> connections) {
+    /**
+     * @param moneyIn how many deposits were added
+     * @param preparing the bank is still gathering history; ask again shortly
+     */
+    public record SyncResult(List<ExpenseResponse> added, int moneyIn, int removed, boolean preparing, List<ConnectionView> connections) {
     }
 
     private record Changes(List<PlaidClient.Transaction> added, List<PlaidClient.Transaction> modified, List<String> removed,
@@ -60,15 +66,17 @@ public class BankService {
     private final TokenCipher cipher;
     private final BankConnectionRepository connections;
     private final ExpenseRepository expenses;
+    private final DepositRepository deposits;
     private final UserRepository users;
     private final TransactionTemplate tx;
 
     public BankService(PlaidClient plaid, TokenCipher cipher, BankConnectionRepository connections,
-                       ExpenseRepository expenses, UserRepository users, TransactionTemplate tx) {
+                       ExpenseRepository expenses, DepositRepository deposits, UserRepository users, TransactionTemplate tx) {
         this.plaid = plaid;
         this.cipher = cipher;
         this.connections = connections;
         this.expenses = expenses;
+        this.deposits = deposits;
         this.users = users;
         this.tx = tx;
     }
@@ -115,6 +123,7 @@ public class BankService {
         requireEnabled();
         UserModel user = requireUser(email);
         List<ExpenseResponse> added = new ArrayList<>();
+        List<Deposit> received = new ArrayList<>();
         int removed = 0;
         boolean preparing = false;
         for (BankConnection c : connections.findByUserIdOrderById(user.getId())) {
@@ -130,7 +139,7 @@ public class BankService {
                     continue;
                 }
                 int before = added.size();
-                Integer gone = tx.execute(s -> apply(c.getId(), c.getSyncCursor(), changes, user, added));
+                Integer gone = tx.execute(s -> apply(c.getId(), c.getSyncCursor(), changes, user, added, received));
                 removed += gone == null ? 0 : gone;
                 log.info("Bank sync connection={} added={} removed={}", c.getId(), added.size() - before, gone);
             } catch (PlaidException e) {
@@ -142,7 +151,7 @@ public class BankService {
                 }
             }
         }
-        return new SyncResult(added, removed, preparing, views(user));
+        return new SyncResult(added, received.size(), removed, preparing, views(user));
     }
 
     /** Expenses already imported stay: they are the user's history. */
@@ -199,7 +208,8 @@ public class BankService {
         }
     }
 
-    private int apply(Long connectionId, String readFrom, Changes changes, UserModel user, List<ExpenseResponse> out) {
+    private int apply(Long connectionId, String readFrom, Changes changes, UserModel user, List<ExpenseResponse> out,
+                      List<Deposit> received) {
         BankConnection c = connections.lockById(connectionId).orElse(null);
         if (c == null || !Objects.equals(c.getSyncCursor(), readFrom)) {
             return 0; // disconnected, or another tab already saved these
@@ -215,6 +225,11 @@ public class BankService {
                     removed++;
                 }
             }
+            Optional<Deposit> deposit = deposits.findByUserIdAndBankTransactionId(user.getId(), id);
+            if (deposit.isPresent()) {
+                deposits.delete(deposit.get());
+                removed++;
+            }
         }
         for (PlaidClient.Transaction t : changes.modified()) {
             expenses.findByUserAndBankTransactionId(user, t.id())
@@ -223,6 +238,10 @@ public class BankService {
                         e.setAmount(dollars(t));
                         e.setDate(t.date());
                     });
+            deposits.findByUserIdAndBankTransactionId(user.getId(), t.id()).ifPresent(d -> {
+                d.setAmount(cents(t).abs());
+                d.setDate(t.date());
+            });
         }
         List<PlaidClient.Transaction> purchases = changes.added().stream()
                 .filter(t -> !t.pending() && BankCategories.isSpending(t))
@@ -258,10 +277,43 @@ public class BankService {
             }
             expenses.saveAll(fresh).forEach(e -> out.add(ExpenseResponse.from(e)));
         }
+        List<PlaidClient.Transaction> moneyIn = changes.added().stream()
+                .filter(t -> !t.pending() && BankCategories.isMoneyIn(t)).toList();
+        if (!moneyIn.isEmpty()) {
+            received.addAll(deposits.saveAll(newDeposits(moneyIn, user.getId())));
+        }
         c.setSyncCursor(changes.cursor());
         c.setLastSyncedAt(Instant.now());
         c.setNeedsLogin(false);
         return removed;
+    }
+
+    /** Skips anything already recorded; a matching entry the user typed in is linked instead of repeated. */
+    private List<Deposit> newDeposits(List<PlaidClient.Transaction> moneyIn, Long userId) {
+        Set<String> recorded = deposits.bankTransactionIds(userId);
+        List<Deposit> manual = new ArrayList<>(deposits.findByUserIdAndBankTransactionIdIsNull(userId));
+        List<Deposit> fresh = new ArrayList<>();
+        for (PlaidClient.Transaction t : moneyIn) {
+            if (!recorded.add(t.id())) {
+                continue;
+            }
+            Optional<Deposit> same = manual.stream().filter(d -> d.getAmount().compareTo(cents(t).abs()) == 0
+                    && Math.abs(d.getDate().toEpochDay() - t.date().toEpochDay()) <= MATCH_DAYS).findFirst();
+            if (same.isPresent()) {
+                same.get().setBankTransactionId(t.id());
+                manual.remove(same.get());
+                continue;
+            }
+            Deposit d = new Deposit();
+            d.setUserId(userId);
+            d.setTitle(t.title().length() > 255 ? t.title().substring(0, 255) : t.title());
+            d.setAmount(cents(t).abs());
+            d.setKind(BankCategories.kindOfMoneyIn(t));
+            d.setDate(t.date());
+            d.setBankTransactionId(t.id());
+            fresh.add(d);
+        }
+        return fresh;
     }
 
     /** What the user last called each merchant beats the bank's guess. */
@@ -280,7 +332,11 @@ public class BankService {
     }
 
     private static double dollars(PlaidClient.Transaction t) {
-        return t.amount().setScale(2, RoundingMode.HALF_UP).doubleValue();
+        return cents(t).doubleValue();
+    }
+
+    private static BigDecimal cents(PlaidClient.Transaction t) {
+        return t.amount().setScale(2, RoundingMode.HALF_UP);
     }
 
     private boolean enabled() {

@@ -24,7 +24,7 @@ backs its answers with the expenses they came from.
 
 1. The AI never writes to the database. It proposes, and the app saves through the same validated endpoint as the form.
 2. Totals come from SQL or plain arithmetic, not from the model.
-3. Colour has fixed jobs: teal is the app, six colours are six kinds of spending, and a pale yellow tint marks only the
+3. Colour has fixed jobs: burnt orange is anything you can press, walnut brown is the frame, six colours are six kinds of spending, and a pale orange tint marks only the
    expenses the user asked the assistant to show.
 
 ## 2. System overview
@@ -98,6 +98,7 @@ New code goes in the feature it serves. Move something to `shared` only once two
 ```mermaid
 erDiagram
   USER ||--o{ EXPENSE : records
+  USER ||--o{ DEPOSIT : receives
   USER ||--o{ BUDGET : sets
   USER ||--o{ BANK_CONNECTION : connects
   USER ||--o{ REFRESH_TOKEN : holds
@@ -113,7 +114,7 @@ erDiagram
   EXPENSE {
     long id
     string title
-    double amount
+    double amount "negative for a refund"
     string category
     date date
     string bankTransactionId UK "null unless matched to a bank"
@@ -123,6 +124,13 @@ erDiagram
     string institutionName
     string encryptedAccessToken
     string syncCursor "how far it has been read"
+  }
+  DEPOSIT {
+    long id
+    string title
+    decimal amount
+    string kind "Pay, Deposit, Interest, Tax refund, Other"
+    date date
   }
   BUDGET {
     long id
@@ -174,7 +182,10 @@ The user signs in inside Plaid's own window, so Ledgerly never sees the bank pas
 and, whenever the app opens, asks Plaid what changed since last time.
 
 - Only settled purchases become expenses. Pending amounts can still change, so a purchase can take a few days to appear.
-- Transfers, income, refunds and card payments are left out.
+- A refund becomes a negative expense, so it lowers its category's total.
+- Pay, interest and deposits go to a separate `deposits` table, so they can never change a spending total.
+- Transfers and card payments are left out. Money from a friend can look the same as the user's own savings moving, so the user adds
+  those by hand.
 - A purchase the user already scanned or typed (same amount, within four days) is matched instead of added again.
 - Disconnecting ends the access at Plaid. Expenses already added stay.
 
@@ -263,6 +274,7 @@ plain arithmetic in the browser.
 |---|---|---|
 | `get_expenses` | Lists expenses by date and category, 100 at most | No |
 | `get_spending_summary` | Adds up spending in SQL | No |
+| `get_money_received` | Adds up pay, deposits and interest | No |
 | `draft_expense` | Prepares an expense for the user to confirm | No |
 
 **Guardrails**
@@ -286,13 +298,12 @@ To add an ability, write one class implementing `AgentTool`. To change AI provid
 | Check banks when the app opens | Plaid webhooks | No public endpoint to secure | Nothing arrives while the app is closed |
 | Import only settled purchases | Import pending ones too | Amounts are final, no duplicates | A purchase can take days to appear |
 | Reserve expense ids 50 at a time | One id per row | A 60-row import fell from 36.7 to 3.7 seconds | Gaps in id numbers |
+| Money received in its own table | Negative or typed rows in expenses | Every spending query stays correct unchanged | A second list to load and show |
+| Leave transfers out of money received | Count every transfer | Income is not inflated by moving savings | Zelle and Venmo from friends are typed in |
 | Rate limits in memory | Redis | No extra service | Works for one server only |
 
 ## 12. Decided next, not built yet
 
-- **Refunds** become their own line, such as "Refund, -$30", and lower that category's total. The original purchase is not changed.
-- **Money received** (pay and deposits) would be stored apart from expenses, so it can never distort spending totals. Transfers are
-  the hard part: money from a friend and money from the user's own savings can look alike.
 - **Email alerts** for month end, a low balance and going over. A database queue and a daily job are proposed instead of Kafka,
   which is built for far more traffic and is one more system to run.
 - **Deals agent.** It would collect deals on a schedule, remove duplicates, drop expired ones, and label each with store, category and

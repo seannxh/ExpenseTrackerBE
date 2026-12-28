@@ -121,6 +121,7 @@ public class ExpenseAgentService implements ChatAiService {
                 "Use the tools to look up the user's real expenses before answering questions about their spending. "
                         + "Never invent numbers or expenses.",
                 "For 'how much did I spend' questions, prefer get_spending_summary with an explicit date range.",
+                "A negative expense is a refund and is already subtracted from totals. For income questions use get_money_received.",
                 "Only call draft_expense when the user clearly wants to log an expense. If the amount or what it was "
                         + "for is missing, ask first. Call it once for each expense when the user mentions several. Pick the closest category from the allowed list.",
                 "draft_expense does NOT save anything. After drafting, ask the user in one short sentence to "

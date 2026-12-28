@@ -10,6 +10,7 @@ import com.springboot.api.expensetracker.model.RefreshToken;
 import com.springboot.api.expensetracker.dto.SignupRequest;
 import com.springboot.api.expensetracker.dto.UpdateUserRequest;
 import com.springboot.api.expensetracker.model.UserModel;
+import com.springboot.api.expensetracker.repository.DepositRepository;
 import com.springboot.api.expensetracker.repository.ExpenseRepository;
 import com.springboot.api.expensetracker.repository.PasswordResetTokenRepository;
 import com.springboot.api.expensetracker.repository.RefreshTokenRepository;
@@ -44,6 +45,7 @@ public class AuthServiceImplement implements AuthService {
     private final PasswordResetTokenRepository resetTokenRepository;
     private final ExpenseRepository expenseRepository;
     private final BudgetRepository budgetRepository;
+    private final DepositRepository depositRepository;
     private final BankService bankService;
 
     private final int maxFailedLogins;
@@ -59,6 +61,7 @@ public class AuthServiceImplement implements AuthService {
                                 PasswordResetTokenRepository resetTokenRepository,
                                 ExpenseRepository expenseRepository,
                                 BudgetRepository budgetRepository,
+                                DepositRepository depositRepository,
                                 BankService bankService,
                                 @Value("${app.security.max-failed-logins:5}") int maxFailedLogins,
                                 @Value("${app.security.lockout-minutes:15}") long lockoutMinutes) {
@@ -69,6 +72,7 @@ public class AuthServiceImplement implements AuthService {
         this.resetTokenRepository = resetTokenRepository;
         this.expenseRepository = expenseRepository;
         this.budgetRepository = budgetRepository;
+        this.depositRepository = depositRepository;
         this.bankService = bankService;
         this.maxFailedLogins = maxFailedLogins;
         this.lockoutDuration = Duration.ofMinutes(lockoutMinutes);
@@ -261,6 +265,7 @@ public class AuthServiceImplement implements AuthService {
         UserModel user = requireUser(email);
         expenseRepository.deleteByUser(user);
         budgetRepository.deleteByUserId(user.getId());
+        depositRepository.deleteByUserId(user.getId());
         bankService.disconnectAll(user.getId());
         refreshTokenRepository.deleteByUserId(user.getId());
         resetTokenRepository.deleteByUserId(user.getId());

@@ -66,7 +66,7 @@ public class ExpenseServiceImplement implements ExpenseService {
         }
         List<ExpenseModel> added = new ArrayList<>();
         for (ExpenseRequest row : rows) {
-            String key = importKey(row.date(), row.amount(), row.title());
+            String key = importKey(row.date(), row.signedAmount(), row.title());
             int left = existing.getOrDefault(key, 0);
             if (left > 0) {
                 existing.put(key, left - 1);
@@ -258,7 +258,7 @@ public class ExpenseServiceImplement implements ExpenseService {
 
     private void apply(ExpenseModel expense, ExpenseRequest request) {
         expense.setTitle(request.title().trim());
-        expense.setAmount(round(request.amount()));
+        expense.setAmount(round(request.signedAmount()));
         expense.setDate(request.date());
         expense.setCategory(formatAndValidateCategory(request.category()));
     }

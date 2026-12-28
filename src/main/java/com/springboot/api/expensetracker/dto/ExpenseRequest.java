@@ -28,5 +28,12 @@ public record ExpenseRequest(
 
         @NotNull(message = "Date is required (yyyy-MM-dd)")
         @JsonDeserialize(using = LenientLocalDateDeserializer.class)
-        LocalDate date) {
+        LocalDate date,
+
+        /** Money back. The amount is still sent as a positive number and stored as a negative one. */
+        Boolean refund) {
+
+    public double signedAmount() {
+        return Boolean.TRUE.equals(refund) ? -amount : amount;
+    }
 }

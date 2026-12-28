@@ -39,8 +39,28 @@ final class BankCategories {
     private BankCategories() {
     }
 
+    /** Purchases, and refunds of purchases (which arrive as negative amounts). */
     static boolean isSpending(PlaidClient.Transaction t) {
+        if (t.amount().signum() < 0) {
+            // A payment credited to a card or loan is not a refund, and an uncategorised credit could be anything.
+            return !t.primary().isEmpty() && !NOT_SPENDING.contains(t.primary()) && !t.primary().equals("LOAN_PAYMENTS");
+        }
         return t.amount().signum() > 0 && !NOT_SPENDING.contains(t.primary()) && !CARD_PAYMENT.equals(t.detailed());
+    }
+
+    /** Pay and deposits. Other transfers are left out: they are often the user's own money moving between accounts. */
+    static boolean isMoneyIn(PlaidClient.Transaction t) {
+        return t.amount().signum() < 0 && (t.primary().equals("INCOME") || t.detailed().equals("TRANSFER_IN_DEPOSIT"));
+    }
+
+    static String kindOfMoneyIn(PlaidClient.Transaction t) {
+        return switch (t.detailed()) {
+            case "INCOME_WAGES", "INCOME_SALARY", "INCOME_GIG_ECONOMY" -> "Pay";
+            case "INCOME_INTEREST_EARNED", "INCOME_DIVIDENDS" -> "Interest";
+            case "INCOME_TAX_REFUND" -> "Tax refund";
+            case "TRANSFER_IN_DEPOSIT" -> "Deposit";
+            default -> "Other";
+        };
     }
 
     static String categoryOf(PlaidClient.Transaction t) {
