@@ -2,11 +2,11 @@ package com.springboot.api.expensetracker.model;
 
 import lombok.Getter;
 import lombok.Setter;
-
 import org.hibernate.annotations.GenericGenerator;
 import org.hibernate.annotations.Parameter;
 
 import javax.persistence.*;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 @Entity
@@ -24,7 +24,9 @@ public class ExpenseModel {
     private Long id;
 
     private String title;
-    private Double amount;
+    /** Cents exactly: DECIMAL(12,2), never a floating-point double. */
+    @Column(precision = 12, scale = 2)
+    private BigDecimal amount;
 
     private LocalDate date;
 

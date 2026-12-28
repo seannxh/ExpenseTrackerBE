@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -42,7 +43,7 @@ class ExpenseToolsTest {
     }
 
     private static ExpenseResponse expense(long id, String title, double amount, String category, String date) {
-        return new ExpenseResponse(id, title, amount, category, LocalDate.parse(date), EntryKind.EXPENSE);
+        return new ExpenseResponse(id, title, BigDecimal.valueOf(amount), category, LocalDate.parse(date), EntryKind.EXPENSE);
     }
 
     // ---------- registry ----------
@@ -101,8 +102,8 @@ class ExpenseToolsTest {
     @Test
     void spendingSummary_sortsCategoriesAndTotals() throws Exception {
         when(expenseService.summaryByCategory(null, null, EMAIL)).thenReturn(List.of(
-                new CategoryTotal("Entertainment", 15.0),
-                new CategoryTotal("Groceries", 100.1)));
+                new CategoryTotal("Entertainment", new BigDecimal("15.00")),
+                new CategoryTotal("Groceries", new BigDecimal("100.10"))));
 
         JsonNode out = run("get_spending_summary", "{}");
 
@@ -119,7 +120,7 @@ class ExpenseToolsTest {
 
         assertNotNull(result.draft());
         assertEquals("Chipotle lunch", result.draft().title());
-        assertEquals(12.5, result.draft().amount());
+        assertEquals(new BigDecimal("12.50"), result.draft().amount());
         assertEquals("Dining Out", result.draft().category());
         assertEquals(LocalDate.of(2026, 12, 27), result.draft().date()); // defaults to "today"
         assertTrue(result.content().contains("awaiting_user_confirmation"));

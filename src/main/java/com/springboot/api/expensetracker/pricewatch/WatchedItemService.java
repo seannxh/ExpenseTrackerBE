@@ -56,7 +56,7 @@ public class WatchedItemService {
         item.setName(firstText(request.name(), expense == null ? null : expense.getTitle(), "Name is required"));
         item.setStore(firstText(request.store(), expense == null ? null : expense.getTitle(), "Store is required"));
         item.setPricePaid(money(request.pricePaid() != null ? request.pricePaid()
-                : expense == null || expense.getAmount() == null ? null : BigDecimal.valueOf(expense.getAmount()),
+                : expense == null || expense.getAmount() == null ? null : expense.getAmount(),
                 "Price paid is required"));
         LocalDate purchasedOn = request.purchasedOn() != null ? request.purchasedOn()
                 : expense == null ? null : expense.getDate();

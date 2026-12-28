@@ -4,6 +4,7 @@ import com.springboot.api.expensetracker.model.EntryKind;
 import com.springboot.api.expensetracker.model.ExpenseModel;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,7 +20,7 @@ class SubscriptionDetectorTest {
         ExpenseModel e = new ExpenseModel();
         e.setId(++ids);
         e.setTitle(title);
-        e.setAmount(amount);
+        e.setAmount(BigDecimal.valueOf(amount));
         e.setDate(LocalDate.parse(date));
         e.setCategory(category);
         return e;
@@ -32,7 +33,7 @@ class SubscriptionDetectorTest {
                 row("NETFLIX ", 15.49, "2026-11-30", "Subscriptions")), TODAY, 31);
         assertEquals(1, found.size());
         assertEquals(LocalDate.of(2026, 12, 30), found.get(0).nextCharge());
-        assertEquals(15.49, found.get(0).amount());
+        assertEquals(new BigDecimal("15.49"), found.get(0).amount());
     }
 
     @Test
