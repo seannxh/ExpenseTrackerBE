@@ -120,20 +120,25 @@ public class SecurityConfig {
         return http.build();
     }
 
+    /** Refresh is called quietly by the frontend whenever an access token expires, so it gets more room than login. */
+    private static final int REFRESH_LIMIT_MULTIPLIER = 3;
+
+    /** Requests allowed per minute for each limited path. Every path gets its own counter. */
     private Map<String, RateLimiter> rateLimits() {
-        Duration minute = Duration.ofMinutes(1);
-        RateLimiter auth = new RateLimiter(authLimit, minute);
-        RateLimiter reset = new RateLimiter(resetLimit, minute);
         return Map.of(
-                "/api/auth/login", auth,
-                "/api/auth/signup", new RateLimiter(resetLimit, minute),
-                "/api/auth/refresh", new RateLimiter(authLimit * 3, minute),
-                "/api/auth/forgot-password", reset,
-                "/api/auth/reset-password", new RateLimiter(resetLimit, minute),
-                "/api/chat", new RateLimiter(chatLimit, minute),
-                "/api/receipts/scan", new RateLimiter(chatLimit, minute),
-                "/api/bank/sync", new RateLimiter(chatLimit, minute),
-                "/api/bank/link-token", new RateLimiter(chatLimit, minute),
-                "/api/deals", new RateLimiter(dealsLimit, minute));
+                "/api/auth/login", perMinute(authLimit),
+                "/api/auth/signup", perMinute(resetLimit),
+                "/api/auth/refresh", perMinute(authLimit * REFRESH_LIMIT_MULTIPLIER),
+                "/api/auth/forgot-password", perMinute(resetLimit),
+                "/api/auth/reset-password", perMinute(resetLimit),
+                "/api/chat", perMinute(chatLimit),
+                "/api/receipts/scan", perMinute(chatLimit),
+                "/api/bank/sync", perMinute(chatLimit),
+                "/api/bank/link-token", perMinute(chatLimit),
+                "/api/deals", perMinute(dealsLimit));
+    }
+
+    private static RateLimiter perMinute(int requests) {
+        return new RateLimiter(requests, Duration.ofMinutes(1));
     }
 }

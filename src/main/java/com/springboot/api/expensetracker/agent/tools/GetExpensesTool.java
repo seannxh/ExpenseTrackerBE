@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.dto.ExpenseFilter;
 import com.springboot.api.expensetracker.dto.ExpenseResponse;
+import com.springboot.api.expensetracker.model.EntryKind;
 import com.springboot.api.expensetracker.service.ExpenseService;
 import org.springframework.stereotype.Component;
 
@@ -70,6 +71,7 @@ public class GetExpensesTool implements AgentTool {
         m.put("id", e.id());
         m.put("title", e.title());
         m.put("amount", e.amount());
+        m.put("type", e.kind() == EntryKind.REFUND ? "refund (money back)" : "expense");
         m.put("category", e.category());
         m.put("date", e.date() == null ? null : e.date().toString());
         return m;

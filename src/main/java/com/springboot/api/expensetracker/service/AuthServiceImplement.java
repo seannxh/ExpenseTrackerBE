@@ -156,12 +156,7 @@ public class AuthServiceImplement implements AuthService {
         record.setExpiresAt(Instant.now().plus(jwtUtils.getRefreshTtl()));
         refreshTokenRepository.save(record);
 
-        // "token" is what the current frontend reads; "accessToken" is the same value for newer clients.
-        Map<String, String> tokens = new LinkedHashMap<>();
-        tokens.put("token", access);
-        tokens.put("accessToken", access);
-        tokens.put("refreshToken", refresh);
-        return tokens;
+        return tokenResponse(access, refresh);
     }
 
     @Override
@@ -185,10 +180,15 @@ public class AuthServiceImplement implements AuthService {
 
         // The refresh token is not rotated: the current frontend keeps using the one it already has.
         String access = jwtUtils.generateToken(user.getEmail(), user.tokenVersionOrZero());
+        return tokenResponse(access, refreshToken);
+    }
+
+    /** "token" is what the current frontend reads; "accessToken" is the same value for newer clients. */
+    private static Map<String, String> tokenResponse(String access, String refresh) {
         Map<String, String> tokens = new LinkedHashMap<>();
         tokens.put("token", access);
         tokens.put("accessToken", access);
-        tokens.put("refreshToken", refreshToken);
+        tokens.put("refreshToken", refresh);
         return tokens;
     }
 

@@ -2,6 +2,7 @@ package com.springboot.api.expensetracker.bank;
 
 import com.springboot.api.expensetracker.dto.ExpenseResponse;
 import com.springboot.api.expensetracker.exception.ApiException;
+import com.springboot.api.expensetracker.model.EntryKind;
 import com.springboot.api.expensetracker.model.ExpenseModel;
 import com.springboot.api.expensetracker.model.UserModel;
 import com.springboot.api.expensetracker.repository.ExpenseRepository;
@@ -26,7 +27,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Connects banks through Plaid and turns settled purchases into expenses.
+ * Connects banks through Plaid and turns settled purchases into expenses, and settled store refunds into refunds.
  *
  * <p>Pending purchases wait until they settle: their amount can still change (tips, holds) and the settled version
  * arrives as a new transaction.
@@ -221,11 +222,12 @@ public class BankService {
                     .filter(e -> e.getBankConnectionId() != null)
                     .ifPresent(e -> { // title and category may be the user's own wording by now
                         e.setAmount(dollars(t));
+                        e.setKind(kindOf(t));
                         e.setDate(t.date());
                     });
         }
         List<PlaidClient.Transaction> purchases = changes.added().stream()
-                .filter(t -> !t.pending() && BankCategories.isSpending(t))
+                .filter(t -> !t.pending() && (BankCategories.isSpending(t) || BankCategories.isRefund(t)))
                 .sorted(Comparator.comparing(PlaidClient.Transaction::date)).toList();
         if (!purchases.isEmpty()) {
             Map<String, String> known = knownCategories(user);
@@ -237,7 +239,9 @@ public class BankService {
                 if (!recorded.add(t.id())) {
                     continue;
                 }
+                EntryKind kind = kindOf(t);
                 Optional<ExpenseModel> same = manual.stream()
+                        .filter(e -> e.getKind() == kind)
                         .filter(e -> e.getAmount() != null && Math.abs(e.getAmount() - dollars(t)) < 0.005
                                 && Math.abs(e.getDate().toEpochDay() - t.date().toEpochDay()) <= MATCH_DAYS)
                         .min(Comparator.comparingLong(e -> Math.abs(e.getDate().toEpochDay() - t.date().toEpochDay())));
@@ -252,6 +256,7 @@ public class BankService {
                 e.setAmount(dollars(t));
                 e.setDate(t.date());
                 e.setCategory(known.getOrDefault(key(t.title()), BankCategories.categoryOf(t)));
+                e.setKind(kind);
                 e.setBankTransactionId(t.id());
                 e.setBankConnectionId(c.getId());
                 fresh.add(e);
@@ -279,8 +284,13 @@ public class BankService {
         return title.trim().toLowerCase(Locale.ROOT);
     }
 
+    /** Always positive. Whether the money went out or came back is the row's kind. */
     private static double dollars(PlaidClient.Transaction t) {
-        return t.amount().setScale(2, RoundingMode.HALF_UP).doubleValue();
+        return t.amount().abs().setScale(2, RoundingMode.HALF_UP).doubleValue();
+    }
+
+    private static EntryKind kindOf(PlaidClient.Transaction t) {
+        return t.amount().signum() < 0 ? EntryKind.REFUND : EntryKind.EXPENSE;
     }
 
     private boolean enabled() {
