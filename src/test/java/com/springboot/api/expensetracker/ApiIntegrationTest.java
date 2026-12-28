@@ -41,6 +41,7 @@ class ApiIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired UserRepository userRepository;
     @Autowired PasswordEncoder passwordEncoder;
+    @Autowired com.springboot.api.expensetracker.service.AuthService authService;
     @MockBean EmailSender emailSender;
 
     // ---------- helpers ----------
@@ -81,6 +82,36 @@ class ApiIntegrationTest {
     }
 
     // ---------- auth ----------
+
+    @Test
+    void googleLoginTakesOverAnAccountWhoseEmailWasNeverVerified() throws Exception {
+        String email = uniqueEmail();
+        Session squatter = signup(email);
+
+        UserModel owner = authService.handleOAuthLogin(email, "Real Owner", null);
+        String ownerToken = authService.issueTokens(owner).get("token");
+
+        mvc.perform(jsonPost("/api/auth/login", java.util.Map.of("email", email, "password", PASSWORD)))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/auth/me").header("Authorization", bearer(squatter))).andExpect(status().isUnauthorized());
+        mvc.perform(jsonPost("/api/auth/refresh", java.util.Map.of("refreshToken", squatter.refresh())))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + ownerToken)).andExpect(status().isOk());
+    }
+
+    @Test
+    void googleLoginKeepsAPasswordThatWasSetThroughTheOwnersInbox() throws Exception {
+        String email = uniqueEmail();
+        signup(email);
+        UserModel user = userRepository.findByEmail(email).orElseThrow();
+        user.setEmailVerified(true);
+        userRepository.save(user);
+
+        authService.handleOAuthLogin(email, "Owner", null);
+
+        mvc.perform(jsonPost("/api/auth/login", java.util.Map.of("email", email, "password", PASSWORD)))
+                .andExpect(status().isOk());
+    }
 
     @Test
     void signupReturnsBackwardCompatibleTokensAndHashesPassword() throws Exception {

@@ -20,6 +20,7 @@ import java.util.UUID;
 public class JwtUtils {
 
     public static final String TYPE_CLAIM = "typ";
+    public static final String VERSION_CLAIM = "ver";
     public static final String ACCESS = "access";
     public static final String REFRESH = "refresh";
 
@@ -46,12 +47,16 @@ public class JwtUtils {
     }
 
     public String generateToken(String email) {
-        return build(email, ACCESS, accessTtl, null);
+        return generateToken(email, 0);
+    }
+
+    public String generateToken(String email, int version) {
+        return build(email, ACCESS, accessTtl, null, version);
     }
 
     public String generateRefreshToken(String email) {
         // jti guarantees two refresh tokens issued in the same second still differ.
-        return build(email, REFRESH, refreshTtl, UUID.randomUUID().toString());
+        return build(email, REFRESH, refreshTtl, UUID.randomUUID().toString(), 0);
     }
 
     public Duration getRefreshTtl() {
@@ -62,11 +67,12 @@ public class JwtUtils {
         return accessTtl;
     }
 
-    private String build(String email, String type, Duration ttl, String jti) {
+    private String build(String email, String type, Duration ttl, String jti, int version) {
         long now = System.currentTimeMillis();
         var builder = Jwts.builder()
                 .setSubject(email)
                 .claim(TYPE_CLAIM, type)
+                .claim(VERSION_CLAIM, version)
                 .setIssuedAt(new Date(now))
                 .setExpiration(new Date(now + ttl.toMillis()));
         if (jti != null) {
@@ -86,6 +92,13 @@ public class JwtUtils {
             throw new JwtException("Wrong token type");
         }
         return claims.getSubject();
+    }
+
+    /** The user's token version when this token was issued. Tokens from before versions existed count as 0. */
+    public int tokenVersion(String token) {
+        Integer v = Jwts.parserBuilder().setSigningKey(key).build().parseClaimsJws(token).getBody()
+                .get(VERSION_CLAIM, Integer.class);
+        return v == null ? 0 : v;
     }
 
     public Key getKey() {
