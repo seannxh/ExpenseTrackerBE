@@ -9,7 +9,12 @@ public final class AuthRequests {
     private AuthRequests() {
     }
 
-    public record Refresh(@NotBlank(message = "refreshToken is required") String refreshToken) {
+    /** The refresh token normally comes from its cookie; the body field is for clients that can't keep cookies. */
+    public record Refresh(String refreshToken) {
+    }
+
+    /** The one-time code from the Google sign-in redirect. */
+    public record OAuthExchange(String code) {
     }
 
     /** Both fields optional: revoke the given refresh token, and/or every session when allDevices is true. */

@@ -26,11 +26,11 @@ public class CorsConfig {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-XSRF-TOKEN"));
         // Lets the browser read the filename when downloading the CSV export.
         config.setExposedHeaders(List.of("Content-Disposition", "Retry-After"));
-        // Auth is a Bearer header, not cookies, so credentialed CORS is not needed.
-        config.setAllowCredentials(false);
+        // Sign-in lives in cookies, so the browser must be allowed to send them. Safe because origins are exact.
+        config.setAllowCredentials(true);
         config.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

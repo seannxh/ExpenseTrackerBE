@@ -157,6 +157,12 @@ public class AuthServiceImplement implements AuthService {
 
     @Override
     @Transactional
+    public Map<String, String> issueTokensForEmail(String email) {
+        return issueTokens(requireUser(email));
+    }
+
+    @Override
+    @Transactional
     public Map<String, String> refreshToken(String refreshToken) {
         String invalid = "Invalid or expired refresh token";
         String email;

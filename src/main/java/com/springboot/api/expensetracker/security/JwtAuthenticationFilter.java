@@ -14,7 +14,7 @@ import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Collections;
 
-/** Authenticates requests carrying a valid access-token Bearer header; refresh tokens are rejected here. */
+/** Authenticates requests carrying a valid access token (Bearer header or HttpOnly cookie); refresh tokens are rejected here. */
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final String BEARER_PREFIX = "Bearer ";
@@ -33,12 +33,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                     FilterChain filterChain)
             throws ServletException, IOException {
 
-        String authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
+        String rawToken = accessTokenFrom(request);
         boolean alreadySignedIn = SecurityContextHolder.getContext().getAuthentication() != null;
 
-        if (authHeader != null && authHeader.startsWith(BEARER_PREFIX) && !alreadySignedIn) {
+        if (rawToken != null && !alreadySignedIn) {
             try {
-                JwtUtils.AccessToken token = jwtUtils.parseAccessToken(authHeader.substring(BEARER_PREFIX.length()));
+                JwtUtils.AccessToken token = jwtUtils.parseAccessToken(rawToken);
                 if (!isRevoked(token)) {
                     signIn(token.email(), request);
                 }
@@ -48,6 +48,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    /** A Bearer header wins (API clients and tests); browsers send the HttpOnly access cookie instead. */
+    private static String accessTokenFrom(HttpServletRequest request) {
+        String header = request.getHeader(HttpHeaders.AUTHORIZATION);
+        if (header != null && header.startsWith(BEARER_PREFIX)) {
+            return header.substring(BEARER_PREFIX.length());
+        }
+        return AuthCookies.read(request, AuthCookies.ACCESS_COOKIE);
     }
 
     /** Bumping the user's token version cuts off access tokens that have not expired yet. */

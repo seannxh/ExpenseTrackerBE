@@ -23,4 +23,7 @@ public interface AuthService {
 
     /** Issues an access + refresh token pair and records the refresh token server-side. */
     Map<String, String> issueTokens(UserModel user);
+
+    /** New tokens for a user who has just proven who they are another way (a Google sign-in code). */
+    Map<String, String> issueTokensForEmail(String email);
 }

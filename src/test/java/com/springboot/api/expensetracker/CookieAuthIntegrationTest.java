@@ -1,0 +1,153 @@
+package com.springboot.api.expensetracker;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.springboot.api.expensetracker.mail.EmailSender;
+import com.springboot.api.expensetracker.security.OAuthLoginCodes;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import javax.servlet.http.Cookie;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+/** How a browser signs in: HttpOnly cookies for the tokens, and a CSRF token for anything that changes data. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+// Its own in-memory database, so its context never hands out ids that clash with the other test classes.
+@TestPropertySource(properties = "spring.datasource.url=jdbc:h2:mem:cookieauth;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE")
+class CookieAuthIntegrationTest {
+
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper json;
+    @Autowired OAuthLoginCodes oauthCodes;
+    @MockBean EmailSender emailSender;
+
+    record Browser(Cookie access, Cookie refresh) {
+        Cookie[] cookies() {
+            return new Cookie[]{access, refresh};
+        }
+    }
+
+    private MockHttpServletRequestBuilder jsonPost(String url, Object body) throws Exception {
+        return post(url).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
+    }
+
+    private Browser signUp(String email) throws Exception {
+        MvcResult r = mvc.perform(jsonPost("/api/auth/signup",
+                        Map.of("name", "Browser User", "email", email, "password", "Password1")))
+                .andExpect(status().isOk()).andReturn();
+        return new Browser(r.getResponse().getCookie("access_token"), r.getResponse().getCookie("refresh_token"));
+    }
+
+    /** What the frontend does before its first change: fetch the CSRF cookie and copy it into the header. */
+    private Cookie csrfCookie() throws Exception {
+        MvcResult r = mvc.perform(get("/api/auth/csrf")).andExpect(status().isOk()).andReturn();
+        Cookie c = r.getResponse().getCookie("XSRF-TOKEN");
+        assertNotNull(c);
+        assertFalse(c.isHttpOnly(), "the frontend has to be able to read the CSRF cookie");
+        return c;
+    }
+
+    private static String email() {
+        return "cookie" + UUID.randomUUID().toString().substring(0, 8) + "@example.com";
+    }
+
+    @Test
+    void theAccessCookieSignsRequestsIn() throws Exception {
+        String email = email();
+        Browser b = signUp(email);
+        assertTrue(b.access().isHttpOnly());
+        assertTrue(b.refresh().isHttpOnly());
+
+        mvc.perform(get("/api/auth/me").cookie(b.access()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(email));
+    }
+
+    @Test
+    void changesSignedInByCookieNeedTheCsrfToken() throws Exception {
+        Browser b = signUp(email());
+        Map<String, Object> expense = Map.of("title", "Coffee", "amount", 4.5, "category", "Dining Out", "date", "2026-01-02");
+
+        // A forged request from another site would carry the cookie but not the header.
+        mvc.perform(jsonPost("/api/expenses/create", expense).cookie(b.access()))
+                .andExpect(status().isForbidden());
+
+        Cookie csrf = csrfCookie();
+        mvc.perform(jsonPost("/api/expenses/create", expense).cookie(b.access(), csrf)
+                        .header("X-XSRF-TOKEN", csrf.getValue()))
+                .andExpect(status().isCreated());
+
+        // A wrong header value is refused too.
+        mvc.perform(jsonPost("/api/expenses/create", expense).cookie(b.access(), csrf)
+                        .header("X-XSRF-TOKEN", "not-the-token"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void refreshAndLogoutUseTheRefreshCookie() throws Exception {
+        Browser b = signUp(email());
+        Cookie csrf = csrfCookie();
+
+        MvcResult refreshed = mvc.perform(post("/api/auth/refresh").cookie(b.refresh(), csrf)
+                        .header("X-XSRF-TOKEN", csrf.getValue()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").doesNotExist())
+                .andReturn();
+        Cookie newAccess = refreshed.getResponse().getCookie("access_token");
+        mvc.perform(get("/api/auth/me").cookie(newAccess)).andExpect(status().isOk());
+
+        MvcResult out = mvc.perform(post("/api/auth/logout").cookie(b.refresh(), csrf)
+                        .header("X-XSRF-TOKEN", csrf.getValue()))
+                .andExpect(status().isOk()).andReturn();
+        assertEquals(0, out.getResponse().getCookie("access_token").getMaxAge(), "logout deletes the cookies");
+        assertEquals(0, out.getResponse().getCookie("refresh_token").getMaxAge());
+
+        mvc.perform(post("/api/auth/refresh").cookie(b.refresh(), csrf).header("X-XSRF-TOKEN", csrf.getValue()))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void changingThePasswordDeletesTheCookies() throws Exception {
+        Browser b = signUp(email());
+        Cookie csrf = csrfCookie();
+        MvcResult r = mvc.perform(jsonPost("/api/auth/change-password",
+                                Map.of("currentPassword", "Password1", "newPassword", "Another123"))
+                        .cookie(b.access(), csrf).header("X-XSRF-TOKEN", csrf.getValue()))
+                .andExpect(status().isOk()).andReturn();
+        assertEquals(0, r.getResponse().getCookie("access_token").getMaxAge());
+        mvc.perform(get("/api/auth/me").cookie(b.access())).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void aGoogleSignInCodeWorksOnceAndSetsCookies() throws Exception {
+        String email = email();
+        signUp(email);
+        String code = oauthCodes.issue(email);
+
+        MvcResult r = mvc.perform(jsonPost("/api/auth/oauth/exchange", Map.of("code", code)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(email))
+                .andReturn();
+        mvc.perform(get("/api/auth/me").cookie(r.getResponse().getCookie("access_token"))).andExpect(status().isOk());
+
+        mvc.perform(jsonPost("/api/auth/oauth/exchange", Map.of("code", code)))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(jsonPost("/api/auth/oauth/exchange", Map.of("code", "made-up")))
+                .andExpect(status().isUnauthorized());
+    }
+}

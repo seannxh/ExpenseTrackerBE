@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.Customizer;
@@ -19,11 +20,14 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 import org.springframework.web.cors.CorsConfigurationSource;
 
+import javax.servlet.http.HttpServletRequest;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Set;
 
 @Configuration
 @EnableWebSecurity
@@ -83,7 +87,9 @@ public class SecurityConfig {
 
         http
                 .cors(c -> c.configurationSource(cors))
-                .csrf(csrf -> csrf.disable())
+                .csrf(csrf -> csrf
+                        .csrfTokenRepository(csrfTokens())
+                        .requireCsrfProtectionMatcher(SecurityConfig::needsCsrfCheck))
 
                 // API clients (XHR) must get 401 JSON, not a 302 to Google; only the OAuth routes may redirect.
                 .exceptionHandling(ex -> ex
@@ -102,7 +108,9 @@ public class SecurityConfig {
                         // /delete require a valid access token.
                         .antMatchers(HttpMethod.POST,
                                 "/api/auth/signup", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout",
+                                "/api/auth/oauth/exchange",
                                 "/api/auth/forgot-password", "/api/auth/reset-password").permitAll()
+                        .antMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
                         .anyRequest().authenticated()
                 )
 
@@ -116,6 +124,30 @@ public class SecurityConfig {
 
         return http.build();
     }
+
+    /**
+     * Double-submit CSRF protection: the token sits in a readable XSRF-TOKEN cookie, and the frontend copies it
+     * into an X-XSRF-TOKEN header. Another site can make the browser send cookies, but it can't read this one,
+     * so it can't fill in the header.
+     */
+    private static CookieCsrfTokenRepository csrfTokens() {
+        CookieCsrfTokenRepository tokens = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        tokens.setCookiePath("/");
+        return tokens;
+    }
+
+    /**
+     * Only requests that the browser could have sent on its own need the check: ones that change something and
+     * carry a sign-in cookie. A Bearer header can't be added by another site, so those requests are safe.
+     */
+    private static boolean needsCsrfCheck(HttpServletRequest request) {
+        boolean readOnly = SAFE_METHODS.contains(request.getMethod());
+        String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
+        boolean usesBearer = authorization != null && authorization.startsWith("Bearer ");
+        return !readOnly && !usesBearer && AuthCookies.hasSessionCookie(request);
+    }
+
+    private static final Set<String> SAFE_METHODS = Set.of("GET", "HEAD", "OPTIONS", "TRACE");
 
     /** Refresh is called quietly by the frontend whenever an access token expires, so it gets more room than login. */
     private static final int REFRESH_LIMIT_MULTIPLIER = 3;

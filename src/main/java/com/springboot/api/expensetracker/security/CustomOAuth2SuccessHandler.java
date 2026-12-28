@@ -16,11 +16,10 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
 
 /**
- * After Google login, creates/finds the user and redirects to the frontend with the tokens in the URL
- * fragment (fragments are never sent to servers or written to access logs).
+ * After Google login, creates/finds the user and redirects to the frontend with a one-time code in the URL
+ * fragment (fragments are never sent to servers or written to access logs). See {@link OAuthLoginCodes}.
  */
 @Component
 public class CustomOAuth2SuccessHandler implements AuthenticationSuccessHandler {
@@ -28,16 +27,19 @@ public class CustomOAuth2SuccessHandler implements AuthenticationSuccessHandler 
     private static final Logger log = LoggerFactory.getLogger(CustomOAuth2SuccessHandler.class);
 
     private final AuthService authService;
+    private final OAuthLoginCodes oauthCodes;
     private final String frontendUrl;
     private final String successPath;
     private final String failurePath;
 
     // Lazy avoids a circular dependency between SecurityConfig and the services.
     public CustomOAuth2SuccessHandler(@Lazy AuthService authService,
+                                      OAuthLoginCodes oauthCodes,
                                       @Value("${app.frontend.url}") String frontendUrl,
                                       @Value("${app.frontend.oauth2-success-path:/oauth2/success}") String successPath,
                                       @Value("${app.frontend.oauth2-failure-path:/login?error=oauth}") String failurePath) {
         this.authService = authService;
+        this.oauthCodes = oauthCodes;
         this.frontendUrl = frontendUrl.replaceAll("/+$", "");
         this.successPath = successPath;
         this.failurePath = failurePath;
@@ -60,12 +62,9 @@ public class CustomOAuth2SuccessHandler implements AuthenticationSuccessHandler 
 
         UserModel user = authService.handleOAuthLogin(email, principal.getAttribute("name"),
                 principal.getAttribute("picture"));
-        Map<String, String> tokens = authService.issueTokens(user);
 
-        String redirect = frontendUrl + successPath
-                + "#token=" + enc(tokens.get("token"))
-                + "&accessToken=" + enc(tokens.get("accessToken"))
-                + "&refreshToken=" + enc(tokens.get("refreshToken"));
+        // Only a one-minute, single-use code goes in the URL; the frontend trades it for cookies.
+        String redirect = frontendUrl + successPath + "#code=" + enc(oauthCodes.issue(user.getEmail()));
         response.sendRedirect(redirect);
     }
 

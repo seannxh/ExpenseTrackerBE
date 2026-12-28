@@ -65,8 +65,13 @@ class ApiIntegrationTest {
         MvcResult r = mvc.perform(jsonPost("/api/auth/signup",
                         java.util.Map.of("name", "Test User", "email", email, "password", PASSWORD)))
                 .andExpect(status().isOk()).andReturn();
-        JsonNode b = body(r);
-        return new Session(email.toLowerCase(), b.get("token").asText(), b.get("refreshToken").asText());
+        return new Session(email.toLowerCase(), cookie(r, "access_token"), cookie(r, "refresh_token"));
+    }
+
+    static String cookie(MvcResult r, String name) {
+        javax.servlet.http.Cookie c = r.getResponse().getCookie(name);
+        assertNotNull(c, name + " cookie should be set");
+        return c.getValue();
     }
 
     String bearer(Session s) {
@@ -114,16 +119,21 @@ class ApiIntegrationTest {
     }
 
     @Test
-    void signupReturnsBackwardCompatibleTokensAndHashesPassword() throws Exception {
+    void signupPutsTokensInHttpOnlyCookiesAndHashesPassword() throws Exception {
         String email = uniqueEmail();
         MvcResult r = mvc.perform(jsonPost("/api/auth/signup",
                         java.util.Map.of("name", "Jane Doe", "email", email.toUpperCase(), "password", PASSWORD)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.token").isNotEmpty())
-                .andExpect(jsonPath("$.accessToken").isNotEmpty())
-                .andExpect(jsonPath("$.refreshToken").isNotEmpty())
+                .andExpect(jsonPath("$.email").value(email.toLowerCase()))
+                .andExpect(jsonPath("$.token").doesNotExist())
+                .andExpect(jsonPath("$.accessToken").doesNotExist())
+                .andExpect(jsonPath("$.refreshToken").doesNotExist())
                 .andReturn();
-        assertNotNull(body(r).get("token"));
+        java.util.List<String> setCookies = r.getResponse().getHeaders("Set-Cookie");
+        assertTrue(setCookies.stream().anyMatch(c -> c.startsWith("access_token=") && c.contains("HttpOnly")
+                && c.contains("Secure") && c.contains("SameSite=Lax") && c.contains("Path=/api;")));
+        assertTrue(setCookies.stream().anyMatch(c -> c.startsWith("refresh_token=") && c.contains("HttpOnly")
+                && c.contains("Path=/api/auth")));
 
         UserModel stored = userRepository.findByEmail(email.toLowerCase()).orElseThrow();
         assertNotEquals(PASSWORD, stored.getPassword());
@@ -207,11 +217,10 @@ class ApiIntegrationTest {
 
         MvcResult r = mvc.perform(jsonPost("/api/auth/refresh", java.util.Map.of("refreshToken", s.refresh())))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.token").isNotEmpty())
-                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.token").doesNotExist())
                 .andReturn();
 
-        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + body(r).get("token").asText()))
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + cookie(r, "access_token")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value(s.email()));
     }
@@ -231,7 +240,7 @@ class ApiIntegrationTest {
         Session first = signup(email);
         MvcResult second = mvc.perform(jsonPost("/api/auth/login", java.util.Map.of("email", email, "password", PASSWORD)))
                 .andExpect(status().isOk()).andReturn();
-        String secondRefresh = body(second).get("refreshToken").asText();
+        String secondRefresh = cookie(second, "refresh_token");
 
         mvc.perform(post("/api/auth/logout").header("Authorization", bearer(first))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"allDevices\":true}"))
