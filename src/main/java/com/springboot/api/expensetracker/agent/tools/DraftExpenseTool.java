@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.dto.ExpenseDraft;
 import com.springboot.api.expensetracker.service.ExpenseServiceImplement;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
@@ -27,6 +28,7 @@ public class DraftExpenseTool implements AgentTool {
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
+    @Autowired
     public DraftExpenseTool(ObjectMapper objectMapper) {
         this(objectMapper, Clock.systemDefaultZone());
     }
