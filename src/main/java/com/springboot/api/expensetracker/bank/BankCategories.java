@@ -40,7 +40,16 @@ final class BankCategories {
     }
 
     static boolean isSpending(PlaidClient.Transaction t) {
-        return t.amount().signum() > 0 && !NOT_SPENDING.contains(t.primary()) && !CARD_PAYMENT.equals(t.detailed());
+        return t.amount().signum() > 0 && isPurchaseActivity(t);
+    }
+
+    /** Plaid shows money coming back as a negative amount. From a store, not a paycheck or transfer, it's a refund. */
+    static boolean isRefund(PlaidClient.Transaction t) {
+        return t.amount().signum() < 0 && isPurchaseActivity(t);
+    }
+
+    private static boolean isPurchaseActivity(PlaidClient.Transaction t) {
+        return !NOT_SPENDING.contains(t.primary()) && !CARD_PAYMENT.equals(t.detailed());
     }
 
     static String categoryOf(PlaidClient.Transaction t) {

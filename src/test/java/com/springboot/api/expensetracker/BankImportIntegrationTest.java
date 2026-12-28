@@ -109,6 +109,36 @@ class BankImportIntegrationTest {
     }
 
     @Test
+    void storeRefundsArriveAsRefunds_butPaychecksAndTransfersStayOut() throws Exception {
+        connect("ins_1");
+        when(plaid.sync(access, null)).thenReturn(page(List.of(
+                t("1", "2026-12-01", "80", "Target", "GENERAL_MERCHANDISE", ""),
+                t("2", "2026-12-06", "-80", "Target", "GENERAL_MERCHANDISE", ""),
+                t("3", "2026-12-06", "-1500", "Payroll", "INCOME", "INCOME_WAGES"),
+                t("4", "2026-12-07", "-50", "From savings", "TRANSFER_IN", "")), List.of(), List.of(), "c1", false));
+
+        sync().andExpect(jsonPath("$.added.length()").value(2))
+                .andExpect(jsonPath("$.added[0].kind").value("EXPENSE"))
+                .andExpect(jsonPath("$.added[1].kind").value("REFUND"))
+                .andExpect(jsonPath("$.added[1].amount").value(80.0));
+        call(get("/api/expenses/dashboard?startDate=2026-12-01&endDate=2026-12-31"))
+                .andExpect(jsonPath("$.totalSpent").value(0.0));
+    }
+
+    @Test
+    void aRefundTheUserTypedIsMatched_notAPurchaseOfTheSameAmount() throws Exception {
+        call(post("/api/expenses/create").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"Jacket back\",\"amount\":45,\"category\":\"Clothing\",\"date\":\"2026-12-10\",\"kind\":\"REFUND\"}"));
+        connect("ins_1");
+        when(plaid.sync(access, null)).thenReturn(page(List.of(
+                t("1", "2026-12-11", "45", "ZARA", "GENERAL_MERCHANDISE", ""),
+                t("2", "2026-12-11", "-45", "ZARA", "GENERAL_MERCHANDISE", "")), List.of(), List.of(), "c1", false));
+
+        sync().andExpect(jsonPath("$.added.length()").value(1)).andExpect(jsonPath("$.added[0].kind").value("EXPENSE"));
+        expenses().andExpect(jsonPath("$.length()").value(2));
+    }
+
+    @Test
     void aPurchaseTheUserAlreadyRecordedIsNotAddedAgain_andSurvivesABankRemoval() throws Exception {
         call(post("/api/expenses/create").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"title\":\"Dinner with Sam\",\"amount\":27.35,\"category\":\"Gifts\",\"date\":\"2026-12-10\"}"));

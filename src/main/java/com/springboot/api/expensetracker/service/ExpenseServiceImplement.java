@@ -2,6 +2,7 @@ package com.springboot.api.expensetracker.service;
 
 import com.springboot.api.expensetracker.dto.*;
 import com.springboot.api.expensetracker.exception.ApiException;
+import com.springboot.api.expensetracker.model.EntryKind;
 import com.springboot.api.expensetracker.model.ExpenseModel;
 import com.springboot.api.expensetracker.model.UserModel;
 import com.springboot.api.expensetracker.repository.ExpenseRepository;
@@ -62,11 +63,11 @@ public class ExpenseServiceImplement implements ExpenseService {
         // Counted, not just present: two identical coffees on one day are two real expenses.
         Map<String, Integer> existing = new HashMap<>();
         for (ExpenseModel e : expenseRepository.findAll(spec(user, new ExpenseFilter(first, last, null, null)))) {
-            existing.merge(importKey(e.getDate(), e.getAmount(), e.getTitle()), 1, Integer::sum);
+            existing.merge(importKey(e.getKind(), e.getDate(), e.getAmount(), e.getTitle()), 1, Integer::sum);
         }
         List<ExpenseModel> added = new ArrayList<>();
         for (ExpenseRequest row : rows) {
-            String key = importKey(row.date(), row.amount(), row.title());
+            String key = importKey(row.kindOrDefault(), row.date(), row.amount(), row.title());
             int left = existing.getOrDefault(key, 0);
             if (left > 0) {
                 existing.put(key, left - 1);
@@ -81,8 +82,8 @@ public class ExpenseServiceImplement implements ExpenseService {
                 rows.size() - added.size());
     }
 
-    private static String importKey(LocalDate date, Double amount, String title) {
-        return date + "|" + (amount == null ? "" : round(amount)) + "|"
+    private static String importKey(EntryKind kind, LocalDate date, Double amount, String title) {
+        return kind + "|" + date + "|" + (amount == null ? "" : round(amount)) + "|"
                 + (title == null ? "" : title.trim().toLowerCase(Locale.ROOT));
     }
 
@@ -159,7 +160,7 @@ public class ExpenseServiceImplement implements ExpenseService {
 
         List<CategoryTotal> categories = categoryTotals(user, start, end);
         double total = round(categories.stream().mapToDouble(CategoryTotal::total).sum());
-        long count = expenseRepository.countByUserAndDateBetween(user, start, end);
+        long count = expenseRepository.countExpenses(user, start, end);
 
         final double grandTotal = total;
         List<DashboardSummary.CategoryTotal> byCategory = categories.stream()
@@ -188,7 +189,9 @@ public class ExpenseServiceImplement implements ExpenseService {
             csv.append(r.date()).append(',')
                     .append(csvCell(r.title())).append(',')
                     .append(csvCell(r.category())).append(',')
-                    .append(r.amount() == null ? "" : BigDecimal.valueOf(r.amount()).setScale(2, RoundingMode.HALF_UP))
+                    // Refunds are written as negative amounts, the way bank statements show money coming back.
+                    .append(r.amount() == null ? "" : BigDecimal.valueOf(r.kind() == EntryKind.REFUND ? -r.amount() : r.amount())
+                            .setScale(2, RoundingMode.HALF_UP))
                     .append("\r\n");
         }
         return csv.toString();
@@ -261,6 +264,9 @@ public class ExpenseServiceImplement implements ExpenseService {
         expense.setAmount(round(request.amount()));
         expense.setDate(request.date());
         expense.setCategory(formatAndValidateCategory(request.category()));
+        if (request.kind() != null) { // an edit that leaves the kind out keeps it
+            expense.setKind(request.kind());
+        }
     }
 
     /**
