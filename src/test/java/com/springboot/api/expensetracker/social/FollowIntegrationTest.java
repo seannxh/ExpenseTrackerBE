@@ -122,6 +122,16 @@ class FollowIntegrationTest {
             assertNotEquals(notTheirs, p.get("id").asLong());
         }
         assertEquals(1, read(send(get("/api/people/" + followed.username), me.bearer, null)).get("posts").asInt());
+
+        // Paging by cursor, one post a page: the newer post first, then the older one, then the end.
+        long newer = dealBy(followed, "Newer followed deal");
+        JsonNode first = read(send(get("/api/deals/following?size=1"), me.bearer, null));
+        assertEquals(newer, first.get("content").get(0).get("id").asLong());
+        String cursor = first.get("nextCursor").asText();
+        JsonNode second = read(send(get("/api/deals/following?size=1&cursor=" + cursor), me.bearer, null));
+        assertEquals(theirs, second.get("content").get(0).get("id").asLong());
+        assertTrue(second.get("last").asBoolean());
+        assertTrue(second.get("nextCursor").isNull());
     }
 
     @Test
