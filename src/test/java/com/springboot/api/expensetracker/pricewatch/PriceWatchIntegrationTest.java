@@ -55,7 +55,7 @@ class PriceWatchIntegrationTest {
     void anExpenseCanBeWatchedAndADropInsideTheWindowIsClaimable() throws Exception {
         String me = signUp();
         long expenseId = body(send(me, post("/api/expenses/create"),
-                Map.of("title", "Target", "amount", 199.99, "category", "Shopping", "date", daysAgo(3)))
+                Map.of("title", "Target", "amount", 199.99, "category", "Other", "date", daysAgo(3)))
                 .andExpect(status().isCreated())).get("id").asLong();
 
         JsonNode watched = body(send(me, post("/api/watched-items"), Map.of("expenseId", expenseId, "name", "AirPods Pro"))
@@ -113,7 +113,7 @@ class PriceWatchIntegrationTest {
         send(me, post("/api/watched-items"), Map.of("name", "Thing", "store", "Target", "pricePaid", 10,
                 "purchasedOn", daysAgo(2), "returnBy", daysAgo(5))).andExpect(status().isBadRequest());
         long refundId = body(send(me, post("/api/expenses/create"),
-                Map.of("title", "Target", "amount", 20, "category", "Shopping", "date", daysAgo(1), "kind", "REFUND"))).get("id").asLong();
+                Map.of("title", "Target", "amount", 20, "category", "Other", "date", daysAgo(1), "kind", "REFUND"))).get("id").asLong();
         send(me, post("/api/watched-items"), Map.of("expenseId", refundId)).andExpect(status().isBadRequest());
         mvc.perform(post("/api/watched-items").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isUnauthorized());
@@ -124,7 +124,7 @@ class PriceWatchIntegrationTest {
         String me = signUp();
         String other = signUp();
         long otherExpense = body(send(other, post("/api/expenses/create"),
-                Map.of("title", "Amazon", "amount", 30, "category", "Shopping", "date", daysAgo(1)))).get("id").asLong();
+                Map.of("title", "Amazon", "amount", 30, "category", "Other", "date", daysAgo(1)))).get("id").asLong();
         send(me, post("/api/watched-items"), Map.of("expenseId", otherExpense)).andExpect(status().isNotFound());
 
         long mine = body(send(me, post("/api/watched-items"),
