@@ -193,4 +193,73 @@ class DealPostsIntegrationTest {
         assertTrue(posts.findById(leaversPost).isEmpty());
         assertEquals(0, read(send(get("/api/deals/" + stayersPost), stayer, null)).get("score").asInt());
     }
+
+    @Test
+    void reportsFromThreePeopleHideAPostForReview() throws Exception {
+        String author = signUp("Rita");
+        long id = create(author, deal("Too good to be true", "Investments"));
+        send(post("/api/deals/" + id + "/report"), author, Map.of("reason", "SPAM")).andExpect(status().isBadRequest());
+
+        String r1 = signUp("One");
+        send(post("/api/deals/" + id + "/report"), r1, Map.of("reason", "SCAM_OR_FAKE", "note", "Fake link")).andExpect(status().isOk());
+        // Reporting twice counts once.
+        send(post("/api/deals/" + id + "/report"), r1, Map.of("reason", "SCAM_OR_FAKE")).andExpect(status().isOk());
+        send(post("/api/deals/" + id + "/report"), signUp("Two"), Map.of("reason", "SPAM")).andExpect(status().isOk());
+        assertEquals(DealStatus.VISIBLE, posts.findById(id).orElseThrow().getStatus());
+
+        send(post("/api/deals/" + id + "/report"), signUp("Three"), Map.of("reason", "SPAM")).andExpect(status().isOk());
+        assertEquals(DealStatus.UNDER_REVIEW, posts.findById(id).orElseThrow().getStatus());
+        send(get("/api/deals/" + id), r1, null).andExpect(status().isNotFound());
+        assertEquals("UNDER_REVIEW", read(send(get("/api/deals/" + id), author, null)).get("status").asText());
+
+        send(post("/api/deals/" + id + "/report"), r1, Map.of("reason", "NOT_A_REASON")).andExpect(status().isBadRequest());
+        send(post("/api/deals/" + id + "/report"), r1, Map.of()).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void blockingHidesThatPersonsDealsUntilUnblocked() throws Exception {
+        String me = signUp("Mia");
+        String pest = signUp("Pete Pest");
+        long first = create(pest, deal("Pest deal one", "Home Maintenance"));
+        long second = create(pest, deal("Pest deal two", "Home Maintenance"));
+        send(post("/api/deals/" + first + "/block-author"), pest, null).andExpect(status().isBadRequest());
+
+        send(post("/api/deals/" + first + "/block-author"), me, null).andExpect(status().isOk());
+        send(post("/api/deals/" + first + "/block-author"), me, null).andExpect(status().isOk());
+
+        JsonNode feed = read(send(get("/api/deals?category=Home Maintenance&size=50"), me, null));
+        for (JsonNode n : feed.get("content")) {
+            assertNotEquals(first, n.get("id").asLong());
+            assertNotEquals(second, n.get("id").asLong());
+        }
+        send(get("/api/deals/" + second), me, null).andExpect(status().isNotFound());
+        send(put("/api/deals/" + second + "/vote"), me, Map.of("value", 1)).andExpect(status().isNotFound());
+        // The blocked person still sees their own posts, and nothing tells them.
+        send(get("/api/deals/" + second), pest, null).andExpect(status().isOk());
+
+        JsonNode blocked = read(send(get("/api/deals/blocked"), me, null).andExpect(status().isOk()));
+        assertEquals(1, blocked.size());
+        assertEquals("Pete", blocked.get(0).get("name").asText());
+        long blockId = blocked.get(0).get("id").asLong();
+
+        send(delete("/api/deals/blocked/" + blockId), pest, null).andExpect(status().isNotFound());
+        send(delete("/api/deals/blocked/" + blockId), me, null).andExpect(status().isOk());
+        send(get("/api/deals/" + second), me, null).andExpect(status().isOk());
+    }
+
+    @Test
+    void deletingAnAccountRemovesTheirReportsAndBlocks() throws Exception {
+        String leaver = signUp("Lou");
+        String stayer = signUp("Sky");
+        long stayersPost = create(stayer, deal("Sky's deal", "Education"));
+        long leaversPost = create(leaver, deal("Lou's deal", "Education"));
+        send(post("/api/deals/" + stayersPost + "/report"), leaver, Map.of("reason", "SPAM")).andExpect(status().isOk());
+        send(post("/api/deals/" + stayersPost + "/block-author"), leaver, null).andExpect(status().isOk());
+        send(post("/api/deals/" + leaversPost + "/block-author"), stayer, null).andExpect(status().isOk());
+
+        send(delete("/api/auth/delete"), leaver, null).andExpect(status().isOk());
+
+        assertEquals(0, read(send(get("/api/deals/blocked"), stayer, null)).size());
+        assertTrue(posts.findById(leaversPost).isEmpty());
+    }
 }

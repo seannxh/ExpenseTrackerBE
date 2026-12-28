@@ -6,6 +6,7 @@ import com.springboot.api.expensetracker.model.UserModel;
 import com.springboot.api.expensetracker.repository.UserRepository;
 import com.springboot.api.expensetracker.service.ExpenseServiceImplement;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -19,6 +20,7 @@ import java.net.URISyntaxException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -27,8 +29,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Deal posts and votes: the first slice of the community. Anyone signed in can read and post; only the author can
- * edit or delete a post. Moderation and comments come in later changes.
+ * Deal posts, votes, reports and blocks: the first slice of the community. Anyone signed in can read and post; only
+ * the author can edit or delete a post. Enough reports hide a post for review; blocking someone hides their posts from
+ * you. The moderation agent and comments come in later changes.
  */
 @Service
 @Transactional
@@ -36,24 +39,36 @@ public class DealService {
 
     static final int MAX_PAGE_SIZE = 50;
     static final int DEFAULT_PAGE_SIZE = 20;
+    static final int DEFAULT_REPORT_HIDE_THRESHOLD = 3;
+    /** JPQL "not in" can't take an empty list; no user has this id. */
+    private static final Long NO_USER = -1L;
 
     private static final Sort NEWEST = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
     private static final Sort TOP = Sort.by(Sort.Order.desc("score"), Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
 
     private final DealPostRepository posts;
     private final DealVoteRepository votes;
+    private final DealReportRepository reports;
+    private final UserBlockRepository blocks;
     private final UserRepository users;
+    private final int reportHideThreshold;
     private final Clock clock;
 
     @Autowired
-    public DealService(DealPostRepository posts, DealVoteRepository votes, UserRepository users) {
-        this(posts, votes, users, Clock.systemUTC());
+    public DealService(DealPostRepository posts, DealVoteRepository votes, DealReportRepository reports,
+                       UserBlockRepository blocks, UserRepository users,
+                       @Value("${app.community.report-hide-threshold:" + DEFAULT_REPORT_HIDE_THRESHOLD + "}") int reportHideThreshold) {
+        this(posts, votes, reports, blocks, users, reportHideThreshold, Clock.systemUTC());
     }
 
-    DealService(DealPostRepository posts, DealVoteRepository votes, UserRepository users, Clock clock) {
+    DealService(DealPostRepository posts, DealVoteRepository votes, DealReportRepository reports,
+                UserBlockRepository blocks, UserRepository users, int reportHideThreshold, Clock clock) {
         this.posts = posts;
         this.votes = votes;
+        this.reports = reports;
+        this.blocks = blocks;
         this.users = users;
+        this.reportHideThreshold = Math.max(1, reportHideThreshold);
         this.clock = clock;
     }
 
@@ -67,7 +82,9 @@ public class DealService {
             throw ApiException.badRequest("page must be 0 or more and size between 1 and " + MAX_PAGE_SIZE + ".");
         }
         String cat = category == null || category.isBlank() ? null : validCategory(category);
-        Page<DealPost> found = posts.findLive(DealStatus.VISIBLE, cat, liveSince(),
+        List<Long> hidden = new ArrayList<>(blocks.findBlockedIds(me.getId()));
+        hidden.add(NO_USER);
+        Page<DealPost> found = posts.findLive(DealStatus.VISIBLE, cat, liveSince(), hidden,
                 PageRequest.of(p, s, sortFor(sort)));
         List<DealPostResponse> content = toResponses(found.getContent(), me);
         return new PageResponse<>(content, found.getNumber(), found.getSize(), found.getTotalElements(),
@@ -104,15 +121,14 @@ public class DealService {
         UserModel me = requireUser(email);
         DealPost post = findOwned(id, me);
         votes.deleteByPostIdIn(List.of(post.getId()));
+        reports.deleteByPostIdIn(List.of(post.getId()));
         posts.delete(post);
     }
 
     /** Sets, changes or clears (0) the caller's vote and returns the post with its new score. */
     public DealPostResponse vote(Long id, int value, String email) {
         UserModel me = requireUser(email);
-        DealPost post = posts.findById(id)
-                .filter(p -> p.getStatus() == DealStatus.VISIBLE)
-                .orElseThrow(() -> ApiException.notFound("Deal not found"));
+        DealPost post = findOthersVisible(id, me);
         if (post.getAuthorId().equals(me.getId())) {
             throw ApiException.badRequest("You can't vote on your own deal.");
         }
@@ -138,15 +154,82 @@ public class DealService {
         return get(id, email);
     }
 
-    /** Called when an account is deleted: removes their posts and votes, and takes their votes off others' scores. */
+    /**
+     * Flags a post for review. Reporting twice counts once. When {@code reportHideThreshold} different people have
+     * reported it, the post leaves every feed until a reviewer restores it (the author still sees it).
+     */
+    public void report(Long id, ReportRequest request, String email) {
+        UserModel me = requireUser(email);
+        DealPost post = findOthersVisible(id, me);
+        if (post.getAuthorId().equals(me.getId())) {
+            throw ApiException.badRequest("You can't report your own deal.");
+        }
+        if (reports.existsByPostIdAndReporterId(id, me.getId())) {
+            return;
+        }
+        DealReport report = new DealReport();
+        report.setPostId(id);
+        report.setReporterId(me.getId());
+        report.setReason(request.reason());
+        report.setNote(blankToNull(request.note()));
+        report.setCreatedAt(Instant.now(clock));
+        reports.saveAndFlush(report);
+        if (reports.countByPostId(id) >= reportHideThreshold) {
+            post.setStatus(DealStatus.UNDER_REVIEW);
+            posts.saveAndFlush(post);
+        }
+    }
+
+    /** Hides every post by this post's author from the caller. The author isn't told. Blocking twice is a no-op. */
+    public void blockAuthor(Long postId, String email) {
+        UserModel me = requireUser(email);
+        DealPost post = posts.findById(postId).orElseThrow(() -> ApiException.notFound("Deal not found"));
+        if (post.getAuthorId().equals(me.getId())) {
+            throw ApiException.badRequest("You can't block yourself.");
+        }
+        if (blocks.existsByBlockerIdAndBlockedId(me.getId(), post.getAuthorId())) {
+            return;
+        }
+        UserBlock block = new UserBlock();
+        block.setBlockerId(me.getId());
+        block.setBlockedId(post.getAuthorId());
+        block.setCreatedAt(Instant.now(clock));
+        blocks.saveAndFlush(block);
+    }
+
+    @Transactional(readOnly = true)
+    public List<BlockedUserResponse> blocked(String email) {
+        UserModel me = requireUser(email);
+        List<UserBlock> mine = blocks.findByBlockerIdOrderByCreatedAtDesc(me.getId());
+        Map<Long, UserModel> people = users.findAllById(mine.stream().map(UserBlock::getBlockedId).toList()).stream()
+                .collect(Collectors.toMap(UserModel::getId, Function.identity()));
+        return mine.stream()
+                .map(b -> new BlockedUserResponse(b.getId(), firstName(people.get(b.getBlockedId())), b.getCreatedAt()))
+                .toList();
+    }
+
+    public void unblock(Long blockId, String email) {
+        UserModel me = requireUser(email);
+        UserBlock block = blocks.findByIdAndBlockerId(blockId, me.getId())
+                .orElseThrow(() -> ApiException.notFound("Block not found"));
+        blocks.delete(block);
+    }
+
+    /**
+     * Called when an account is deleted: removes their posts, votes, reports and blocks, and takes their votes off
+     * others' scores.
+     */
     public void deleteAllForUser(Long userId) {
         for (DealVote v : votes.findByUserId(userId)) {
             posts.addToScore(v.getPostId(), -v.getValue());
         }
         votes.deleteByUserId(userId);
+        reports.deleteByReporterId(userId);
+        blocks.deleteAllInvolving(userId);
         List<Long> own = posts.findIdsByAuthorId(userId);
         if (!own.isEmpty()) {
             votes.deleteByPostIdIn(own);
+            reports.deleteByPostIdIn(own);
         }
         posts.deleteByAuthorId(userId);
     }
@@ -205,10 +288,23 @@ public class DealService {
         return LocalDate.now(clock).minusDays(1);
     }
 
-    /** Visible posts, plus your own whatever their status, so authors can see a post that is under review. */
+    /**
+     * Visible posts by people you haven't blocked, plus your own whatever their status, so authors can see a post that
+     * is under review.
+     */
     private DealPost findReadable(Long id, UserModel me) {
         return posts.findById(id)
-                .filter(p -> p.getStatus() == DealStatus.VISIBLE || p.getAuthorId().equals(me.getId()))
+                .filter(p -> p.getAuthorId().equals(me.getId())
+                        || (p.getStatus() == DealStatus.VISIBLE && !blocks.existsByBlockerIdAndBlockedId(me.getId(), p.getAuthorId())))
+                .orElseThrow(() -> ApiException.notFound("Deal not found"));
+    }
+
+    /** A post you can act on (vote, report): visible, and not by someone you blocked. Your own posts pass too. */
+    private DealPost findOthersVisible(Long id, UserModel me) {
+        return posts.findById(id)
+                .filter(p -> p.getStatus() == DealStatus.VISIBLE)
+                .filter(p -> p.getAuthorId().equals(me.getId())
+                        || !blocks.existsByBlockerIdAndBlockedId(me.getId(), p.getAuthorId()))
                 .orElseThrow(() -> ApiException.notFound("Deal not found"));
     }
 

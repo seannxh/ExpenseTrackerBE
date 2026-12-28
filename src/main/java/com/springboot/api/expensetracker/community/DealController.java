@@ -5,6 +5,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import javax.validation.Valid;
+import java.util.List;
 import java.util.Map;
 
 /** The deals board. Every endpoint needs a signed-in user. */
@@ -47,6 +48,31 @@ public class DealController {
     public Map<String, String> delete(@PathVariable Long id, Authentication authentication) {
         deals.delete(id, authentication.getName());
         return Map.of("message", "Deal deleted");
+    }
+
+    @PostMapping("/{id}/report")
+    public Map<String, String> report(@PathVariable Long id, @Valid @RequestBody ReportRequest request,
+                                      Authentication authentication) {
+        deals.report(id, request, authentication.getName());
+        return Map.of("message", "Thanks, we'll take a look.");
+    }
+
+    /** Blocks the post's author. Posts carry no author id, so blocking goes through a post. */
+    @PostMapping("/{id}/block-author")
+    public Map<String, String> blockAuthor(@PathVariable Long id, Authentication authentication) {
+        deals.blockAuthor(id, authentication.getName());
+        return Map.of("message", "You won't see their deals anymore.");
+    }
+
+    @GetMapping("/blocked")
+    public List<BlockedUserResponse> blocked(Authentication authentication) {
+        return deals.blocked(authentication.getName());
+    }
+
+    @DeleteMapping("/blocked/{blockId}")
+    public Map<String, String> unblock(@PathVariable Long blockId, Authentication authentication) {
+        deals.unblock(blockId, authentication.getName());
+        return Map.of("message", "Unblocked");
     }
 
     @PutMapping("/{id}/vote")

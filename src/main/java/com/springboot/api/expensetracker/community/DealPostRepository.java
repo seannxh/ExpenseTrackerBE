@@ -8,16 +8,22 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 
 public interface DealPostRepository extends JpaRepository<DealPost, Long> {
 
-    /** Live posts: visible and not past their end date. {@code category} null means every category. */
+    /**
+     * Live posts: visible and not past their end date. {@code category} null means every category.
+     * {@code hiddenAuthors} are people the caller blocked; it must not be empty (pass a placeholder id).
+     */
     @Query("select p from DealPost p where p.status = :status "
             + "and (:category is null or p.category = :category) "
-            + "and (p.expiresOn is null or p.expiresOn >= :today)")
+            + "and (p.expiresOn is null or p.expiresOn >= :today) "
+            + "and p.authorId not in :hiddenAuthors")
     Page<DealPost> findLive(@Param("status") DealStatus status, @Param("category") String category,
-                            @Param("today") LocalDate today, Pageable pageable);
+                            @Param("today") LocalDate today, @Param("hiddenAuthors") Collection<Long> hiddenAuthors,
+                            Pageable pageable);
 
     /** Atomic so two people voting at once can't lose an update. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
