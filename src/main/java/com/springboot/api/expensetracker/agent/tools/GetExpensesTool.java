@@ -71,7 +71,11 @@ public class GetExpensesTool implements AgentTool {
         m.put("id", e.id());
         m.put("title", e.title());
         m.put("amount", e.amount());
-        m.put("type", e.kind() == EntryKind.REFUND ? "refund (money back)" : "expense");
+        m.put("type", switch (e.kind()) {
+            case REFUND -> "refund (money back)";
+            case INCOME -> "income (money received, not spending)";
+            default -> "expense";
+        });
         m.put("category", e.category());
         m.put("date", e.date() == null ? null : e.date().toString());
         return m;

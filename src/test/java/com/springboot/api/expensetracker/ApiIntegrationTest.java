@@ -590,6 +590,33 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void incomeIsMoneyReceived_neverSpending_andUsesItsOwnSources() throws Exception {
+        Session s = signup(uniqueEmail());
+        createExpense(s, "Groceries", 60, "Groceries", "2025-06-05");
+        mvc.perform(post("/api/expenses/create").header("Authorization", bearer(s)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Acme payroll\",\"amount\":2400,\"category\":\"paycheck\","
+                                + "\"date\":\"2025-06-15\",\"kind\":\"INCOME\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.kind").value("INCOME"))
+                .andExpect(jsonPath("$.category").value("Paycheck"));
+
+        // Spending categories are for spending, income sources for income.
+        mvc.perform(post("/api/expenses/create").header("Authorization", bearer(s)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Odd\",\"amount\":5,\"category\":\"Groceries\",\"date\":\"2025-06-15\",\"kind\":\"INCOME\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/expenses/create").header("Authorization", bearer(s)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Odd\",\"amount\":5,\"category\":\"Paycheck\",\"date\":\"2025-06-15\"}"))
+                .andExpect(status().isBadRequest());
+
+        mvc.perform(get("/api/expenses/dashboard").param("startDate", "2025-06-01").param("endDate", "2025-06-30")
+                        .header("Authorization", bearer(s)))
+                .andExpect(jsonPath("$.totalSpent").value(60.0))
+                .andExpect(jsonPath("$.totalIncome").value(2400.0))
+                .andExpect(jsonPath("$.expenseCount").value(1))
+                .andExpect(jsonPath("$.byCategory.length()").value(1));
+    }
+
+    @Test
     void dashboardRejectsInvalidRanges() throws Exception {
         Session s = signup(uniqueEmail());
         mvc.perform(get("/api/expenses/dashboard").param("startDate", "2025-03-01").param("endDate", "2025-01-01")
