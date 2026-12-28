@@ -9,7 +9,7 @@ import com.springboot.api.expensetracker.agent.tools.ToolRegistry;
 import com.springboot.api.expensetracker.agent.tools.ToolResult;
 import com.springboot.api.expensetracker.dto.ChatResponse;
 import com.springboot.api.expensetracker.dto.ExpenseDraft;
-import com.springboot.api.expensetracker.model.ChatAiModel;
+import com.springboot.api.expensetracker.dto.ChatRequest;
 import com.springboot.api.expensetracker.service.ChatAiService;
 import com.springboot.api.expensetracker.service.UserClock;
 import org.slf4j.Logger;
@@ -66,7 +66,7 @@ public class ExpenseAgentService implements ChatAiService {
     }
 
     @Override
-    public ChatResponse chat(String message, List<ChatAiModel.Turn> history, String timezone, String userEmail) {
+    public ChatResponse chat(String message, List<ChatRequest.Turn> history, String timezone, String userEmail) {
         if (!llm.isConfigured()) {
             return ChatResponse.text(NOT_CONFIGURED_REPLY);
         }
@@ -129,12 +129,12 @@ public class ExpenseAgentService implements ChatAiService {
                 "Answer in plain language, in US dollars, in a few sentences. General budgeting tips need no tools.");
     }
 
-    private static List<Map<String, Object>> sanitize(List<ChatAiModel.Turn> history) {
+    private static List<Map<String, Object>> sanitize(List<ChatRequest.Turn> history) {
         if (history == null || history.isEmpty()) {
             return List.of();
         }
         List<Map<String, Object>> out = new ArrayList<>();
-        for (ChatAiModel.Turn turn : history.subList(Math.max(0, history.size() - MAX_HISTORY_TURNS), history.size())) {
+        for (ChatRequest.Turn turn : history.subList(Math.max(0, history.size() - MAX_HISTORY_TURNS), history.size())) {
             if (turn == null || turn.getContent() == null || turn.getContent().isBlank()) {
                 continue;
             }
