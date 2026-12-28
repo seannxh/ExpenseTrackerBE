@@ -176,7 +176,8 @@ and, whenever the app opens, asks Plaid what changed since last time.
 
 - Only settled purchases become expenses. Pending amounts can still change, so a purchase can take a few days to appear.
 - Settled money back from a store becomes a refund, which takes the amount off that category's spending.
-- Transfers, income and card payments are left out.
+- Pay and interest become income, which is tracked as money received and never counted as spending.
+- Transfers and card payments are left out.
 - A purchase the user already scanned or typed (same amount, within four days) is matched instead of added again.
 - Disconnecting ends the access at Plaid. Expenses already added stay.
 

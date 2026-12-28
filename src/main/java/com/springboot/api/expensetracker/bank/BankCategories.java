@@ -43,6 +43,19 @@ final class BankCategories {
         return t.amount().signum() > 0 && isPurchaseActivity(t);
     }
 
+    /** Money received: pay, interest and the like. Plaid shows it as a negative amount. */
+    static boolean isIncome(PlaidClient.Transaction t) {
+        return t.amount().signum() < 0 && "INCOME".equals(t.primary());
+    }
+
+    static String incomeCategoryOf(PlaidClient.Transaction t) {
+        return switch (t.detailed() == null ? "" : t.detailed()) {
+            case "INCOME_WAGES" -> "Paycheck";
+            case "INCOME_INTEREST_EARNED", "INCOME_DIVIDENDS" -> "Interest";
+            default -> "Other Income";
+        };
+    }
+
     /** Plaid shows money coming back as a negative amount. From a store, not a paycheck or transfer, it's a refund. */
     static boolean isRefund(PlaidClient.Transaction t) {
         return t.amount().signum() < 0 && isPurchaseActivity(t);
