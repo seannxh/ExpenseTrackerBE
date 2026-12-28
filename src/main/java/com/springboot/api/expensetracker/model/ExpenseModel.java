@@ -3,6 +3,9 @@ package com.springboot.api.expensetracker.model;
 import lombok.Getter;
 import lombok.Setter;
 
+import org.hibernate.annotations.GenericGenerator;
+import org.hibernate.annotations.Parameter;
+
 import javax.persistence.*;
 import java.time.LocalDate;
 
@@ -12,7 +15,12 @@ import java.time.LocalDate;
 @Setter
 public class ExpenseModel {
     @Id
-    @GeneratedValue
+    // Reserves 50 ids per round trip. pooled-lo is safe on the existing hibernate_sequence table, whatever its value.
+    @GeneratedValue(generator = "expense_ids")
+    @GenericGenerator(name = "expense_ids", strategy = "enhanced-sequence", parameters = {
+            @Parameter(name = "sequence_name", value = "hibernate_sequence"),
+            @Parameter(name = "increment_size", value = "50"),
+            @Parameter(name = "optimizer", value = "pooled-lo")})
     private Long id;
 
     private String title;

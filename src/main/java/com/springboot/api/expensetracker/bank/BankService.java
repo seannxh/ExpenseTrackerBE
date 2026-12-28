@@ -23,6 +23,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Connects banks through Plaid and turns settled purchases into expenses.
@@ -228,10 +229,12 @@ public class BankService {
                 .sorted(Comparator.comparing(PlaidClient.Transaction::date)).toList();
         if (!purchases.isEmpty()) {
             Map<String, String> known = knownCategories(user);
+            Set<String> recorded = expenses.bankTransactionIds(user);
+            List<ExpenseModel> fresh = new ArrayList<>();
             List<ExpenseModel> manual = new ArrayList<>(expenses.findByUserAndBankTransactionIdIsNullAndDateBetween(user,
                     purchases.get(0).date().minusDays(MATCH_DAYS), purchases.get(purchases.size() - 1).date().plusDays(MATCH_DAYS)));
             for (PlaidClient.Transaction t : purchases) {
-                if (expenses.findByUserAndBankTransactionId(user, t.id()).isPresent()) {
+                if (!recorded.add(t.id())) {
                     continue;
                 }
                 Optional<ExpenseModel> same = manual.stream()
@@ -251,8 +254,9 @@ public class BankService {
                 e.setCategory(known.getOrDefault(key(t.title()), BankCategories.categoryOf(t)));
                 e.setBankTransactionId(t.id());
                 e.setBankConnectionId(c.getId());
-                out.add(ExpenseResponse.from(expenses.save(e)));
+                fresh.add(e);
             }
+            expenses.saveAll(fresh).forEach(e -> out.add(ExpenseResponse.from(e)));
         }
         c.setSyncCursor(changes.cursor());
         c.setLastSyncedAt(Instant.now());

@@ -1,5 +1,6 @@
 package com.springboot.api.expensetracker.repository;
 
+import java.util.Set;
 import com.springboot.api.expensetracker.model.ExpenseModel;
 import com.springboot.api.expensetracker.model.UserModel;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -21,7 +22,8 @@ public interface ExpenseRepository extends JpaRepository<ExpenseModel, Long>, Jp
 
     @Transactional
     @Modifying
-    void deleteByUser(UserModel user);
+    @Query("delete from ExpenseModel e where e.user = :user")
+    void deleteByUser(@Param("user") UserModel user);
 
     long countByUserAndDateBetween(UserModel user, LocalDate start, LocalDate end);
 
@@ -34,6 +36,9 @@ public interface ExpenseRepository extends JpaRepository<ExpenseModel, Long>, Jp
                                  @Param("end") LocalDate end);
 
     Optional<ExpenseModel> findByUserAndBankTransactionId(UserModel user, String bankTransactionId);
+
+    @Query("select e.bankTransactionId from ExpenseModel e where e.user = :user and e.bankTransactionId is not null")
+    Set<String> bankTransactionIds(@Param("user") UserModel user);
 
     List<ExpenseModel> findByUserAndBankTransactionIdIsNullAndDateBetween(UserModel user, LocalDate start, LocalDate end);
 
