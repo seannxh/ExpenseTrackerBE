@@ -28,7 +28,8 @@ public class ExpenseServiceImplement implements ExpenseService {
 
     static final int MAX_RANGE_DAYS = 3660;
 
-    private static final Set<String> ALLOWED_CATEGORIES = Set.of(
+    /** Canonical category names. Shared with the AI agent so drafts follow the same rules as saves. */
+    public static final Set<String> ALLOWED_CATEGORIES = Set.of(
             "Food", "Rent", "Utilities", "Entertainment", "Transport", "Healthcare", "Savings", "Other",
             "Groceries", "Dining Out", "Gas", "Public Transit", "Internet", "Phone", "Insurance",
             "Credit Card Payment", "Student Loan", "Mortgage", "Childcare", "Clothing", "Personal Care",
@@ -93,6 +94,14 @@ public class ExpenseServiceImplement implements ExpenseService {
         LocalDate s = start == null ? LocalDate.of(1900, 1, 1) : start;
         LocalDate e = end == null ? LocalDate.of(9999, 12, 31) : end;
         return categoryTotals(user, s, e);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Long> expenseIds(LocalDate start, LocalDate end, String category, String email) {
+        return expenseRepository.findIds(requireUser(email),
+                start == null ? LocalDate.of(1900, 1, 1) : start, end == null ? LocalDate.of(9999, 12, 31) : end,
+                category == null ? null : category.trim().toLowerCase(Locale.ROOT));
     }
 
     @Override
@@ -221,8 +230,11 @@ public class ExpenseServiceImplement implements ExpenseService {
         expense.setCategory(formatAndValidateCategory(request.category()));
     }
 
-    // Normalises messy input such as "  fOOD " to the canonical name and rejects unknown categories.
-    private String formatAndValidateCategory(String raw) {
+    /**
+     * Normalises messy input such as "  fOOD " to the canonical name and rejects unknown categories.
+     * Public and static so the AI agent can validate a drafted expense with the exact same rules.
+     */
+    public static String formatAndValidateCategory(String raw) {
         if (raw == null || raw.trim().isEmpty()) {
             throw ApiException.badRequest("Category cannot be empty.");
         }
