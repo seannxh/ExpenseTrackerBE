@@ -36,6 +36,9 @@ services:
         sync: false
       - key: BANK_TOKEN_KEY
         generateValue: true
+      # Encrypts chat messages before they're saved. Never change it once set, or old messages can't be read.
+      - key: MESSAGE_KEY
+        generateValue: true
       # Password-reset emails: "log" only prints them to the server log; use "smtp" plus the SMTP_* vars to send real mail
       - key: APP_MAIL_PROVIDER
         value: log

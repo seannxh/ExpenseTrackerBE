@@ -11,7 +11,8 @@ import jakarta.persistence.*;
 import java.time.Instant;
 
 /**
- * One message in a chat: text, a shared deal post, or both. The shared post is a plain id, not a foreign key, so a
+ * One message in a chat: text, a shared deal post, or both. New text is stored only sealed, in {@code sealedBody}
+ * (see {@link MessageCipher}); {@code body} holds plain text only for messages saved before encryption was added. The shared post is a plain id, not a foreign key, so a
  * deleted post leaves the message in place and the app shows the card as no longer available.
  */
 @Getter
@@ -44,8 +45,16 @@ public class DirectMessage {
     @Column(name = "sender_id", insertable = false, updatable = false)
     private Long senderId;
 
+    /** Plain text, only on messages saved before encryption. New messages leave it null. */
     @Column(length = MAX_BODY)
     private String body;
+
+    /**
+     * The text, sealed by {@link MessageCipher}. A new column rather than a wider {@code body}, because Hibernate's
+     * schema update adds columns but never widens existing ones, and sealed text is longer than the plain text.
+     */
+    @Column(columnDefinition = "TEXT")
+    private String sealedBody;
 
     private Long sharedPostId;
 
