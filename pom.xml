@@ -47,6 +47,16 @@
 			<artifactId>spring-boot-starter-validation</artifactId>
 		</dependency>
 
+		<!-- Database migrations (src/main/resources/db/migration). flyway-mysql adds MySQL support to Flyway 8. -->
+		<dependency>
+			<groupId>org.flywaydb</groupId>
+			<artifactId>flyway-core</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.flywaydb</groupId>
+			<artifactId>flyway-mysql</artifactId>
+		</dependency>
+
 		<!-- Actuator (health endpoint) -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

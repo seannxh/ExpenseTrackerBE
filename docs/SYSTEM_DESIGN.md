@@ -197,8 +197,6 @@ and, whenever the app opens, asks Plaid what changed since last time.
 
 | Limit | Why it matters | Next step |
 |---|---|---|
-| Live database column for amounts is still `DOUBLE` | The code uses exact `BigDecimal` cents, but the old column type stays until it is changed | The Flyway migration that changes it to `DECIMAL(12,2)` |
-| Tables are changed by `ddl-auto=update` | No history and no rollback | Flyway migrations |
 | Spring Boot 2.7 | Out of free support | Upgrade to 3.x (`javax` becomes `jakarta`) |
 | The app loads every expense at once | Slow after years of data | Load by month; the paged API already exists |
 | Notices appear only while the app is open | No nudge when it is closed | Weekly email, which needs SMTP and a scheduler |

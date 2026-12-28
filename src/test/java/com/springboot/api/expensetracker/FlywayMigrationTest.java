@@ -1,0 +1,69 @@
+package com.springboot.api.expensetracker;
+
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Builds the schema only from the migrations, then lets Hibernate validate it against every entity, the way production
+ * starts. If an entity changes without a migration, the app context fails to start and this test fails.
+ */
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:flywaytest;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
+        "spring.flyway.enabled=true",
+        // Production's dialect, so the id table hibernate_sequence is checked as MySQL uses it.
+        "spring.jpa.database-platform=org.hibernate.dialect.MySQL8Dialect",
+        "spring.jpa.hibernate.ddl-auto=validate"})
+@ActiveProfiles("test")
+class FlywayMigrationTest {
+
+    @Autowired JdbcTemplate jdbc;
+    @Autowired Flyway flyway;
+
+    @Test
+    void everyMigrationRanAndTheSchemaMatchesTheEntities() {
+        List<Map<String, Object>> history = jdbc.queryForList(
+                "SELECT \"version\", \"success\" FROM \"flyway_schema_history\" WHERE \"version\" IS NOT NULL "
+                        + "ORDER BY \"installed_rank\"");
+        assertEquals(List.of("1", "2"), history.stream().map(r -> String.valueOf(r.get("version"))).toList());
+        assertTrue(history.stream().allMatch(r -> Boolean.TRUE.equals(r.get("success"))));
+        assertEquals(0, flyway.info().pending().length);
+    }
+
+    @Test
+    void amountsAreExactDecimalsAfterV2() {
+        Map<String, Object> column = jdbc.queryForMap("SELECT DATA_TYPE, NUMERIC_PRECISION, NUMERIC_SCALE "
+                + "FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'expense_model' AND COLUMN_NAME = 'amount'");
+        assertTrue(String.valueOf(column.get("DATA_TYPE")).toUpperCase().matches(".*(DEC|NUMERIC).*"), column.toString());
+        assertEquals(12, ((Number) column.get("NUMERIC_PRECISION")).intValue());
+        assertEquals(2, ((Number) column.get("NUMERIC_SCALE")).intValue());
+    }
+
+    @Test
+    void anExistingDatabaseIsBaselinedNotRebuilt() {
+        // What production looks like: tables made by ddl-auto=update, no Flyway history, amount still DOUBLE.
+        String url = "jdbc:h2:mem:existingdb;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
+        JdbcTemplate existing = new JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(url, "sa", ""));
+        existing.execute("CREATE TABLE expense_model (id BIGINT NOT NULL PRIMARY KEY, amount DOUBLE PRECISION)");
+        existing.update("INSERT INTO expense_model (id, amount) VALUES (1, 19.99)");
+
+        Flyway.configure().dataSource(url, "sa", "").baselineOnMigrate(true).baselineVersion("1").load().migrate();
+
+        List<String> steps = existing.queryForList("SELECT \"version\" || ' ' || \"type\" FROM \"flyway_schema_history\" "
+                + "WHERE \"version\" IS NOT NULL ORDER BY \"installed_rank\"", String.class);
+        assertEquals(List.of("1 BASELINE", "2 SQL"), steps, "V1 is only recorded as the baseline; V2 runs");
+        assertEquals(0, existing.queryForObject(
+                "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'watched_items'", Integer.class),
+                "V1 must not create tables on an existing database");
+        assertEquals(new java.math.BigDecimal("19.99"),
+                existing.queryForObject("SELECT amount FROM expense_model WHERE id = 1", java.math.BigDecimal.class));
+    }
+}
