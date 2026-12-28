@@ -1,6 +1,6 @@
 # ExpenseTracker API
 
-Spring Boot 2.7 (Java 17) REST API for personal expense tracking: JWT auth with refresh tokens, Google login,
+Spring Boot 2.7 (Java 17) REST API for personal expense tracking: server-side sessions in HttpOnly cookies (2-hour session ID, 30-day rotating refresh ID), Google login,
 per-user expenses, a dashboard summary, CSV export and an optional OpenAI budgeting chat. MySQL (Amazon RDS) in
 production, deployed to AWS Elastic Beanstalk by `.github/workflows/deploy.yml` on push to `main`.
 
@@ -129,7 +129,7 @@ ChatAIController ──▶ ExpenseAgentService (bounded loop)
   `LlmException` reasons (quota, rate limit, auth, rejected, unavailable) and mapped to safe user messages.
 - `agent/tools`: one class per tool behind the `AgentTool` interface; adding a tool is one new bean.
   The registry never throws: bad arguments become `{"error": ...}` so the model can self-correct.
-- Tools run as the JWT user only; history is validated and sanitized so clients can't inject system or tool messages.
+- Tools run as the signed-in user only; history is validated and sanitized so clients can't inject system or tool messages.
 
 ## Environment variables
 
@@ -138,7 +138,6 @@ Required in production:
 | Variable | Purpose |
 |---|---|
 | `DB_USERNAME`, `DB_PASSWORD` | MySQL credentials |
-| `JWT_SECRET` | HMAC secret, **at least 64 characters** (app refuses to start otherwise) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | Google OAuth2 (`https://<api-host>/login/oauth2/code/google`) |
 | `CORS_ALLOWED_ORIGINS` | Comma-separated exact origins of your deployed frontend(s). Defaults: `http://localhost:3000`, `http://localhost:5173` (and 127.0.0.1 variants) plus the original S3 site |
 | `FRONTEND_URL` | Frontend base URL used for Google redirect and password-reset links (default `http://localhost:5173`) |
@@ -155,7 +154,7 @@ Optional:
 | `PLAID_BASE_URL` | `https://sandbox.plaid.com` | `https://production.plaid.com` for real banks |
 | `AGENT_MAX_STEPS` | `6` | Max model round-trips per chat message; caps latency and API spend |
 | `OAUTH2_SUCCESS_PATH` / `OAUTH2_FAILURE_PATH` / `RESET_PASSWORD_PATH` | `/oauth2/success` / `/login?error=oauth` / `/reset-password` | Frontend routes |
-| `JWT_ACCESS_MINUTES` / `JWT_REFRESH_DAYS` | `120` / `7` | Token lifetimes |
+| `AUTH_SESSION_MINUTES` / `AUTH_REFRESH_DAYS` | `120` / `30` | How long a session ID and a refresh ID last |
 | `MAX_FAILED_LOGINS` / `LOCKOUT_MINUTES` / `RESET_TOKEN_MINUTES` | `5` / `15` / `30` | Auth hardening |
 | `RATE_LIMIT_AUTH_PER_MINUTE` / `RATE_LIMIT_RESET_PER_MINUTE` / `RATE_LIMIT_CHAT_PER_MINUTE` | `10` / `5` / `20` | Login and reset count per client IP, chat counts per user |
 | `TRUSTED_PUBLIC_PROXIES` | `0` | How many public proxies (such as a CDN) add themselves to `X-Forwarded-For` in front of the host. Too low means clients share a limit; too high would let them spoof their address |
@@ -170,7 +169,7 @@ New tables (`refresh_tokens`, `password_reset_tokens`, `budgets`, `bank_connecti
 ## Running locally
 
 ```bash
-export DB_USERNAME=... DB_PASSWORD=... JWT_SECRET=<64+ chars> GOOGLE_CLIENT_ID=... GOOGLE_CLIENT_SECRET=... GOOGLE_REDIRECT_URI=http://localhost:5000/login/oauth2/code/google
+export DB_USERNAME=... DB_PASSWORD=... GOOGLE_CLIENT_ID=... GOOGLE_CLIENT_SECRET=... GOOGLE_REDIRECT_URI=http://localhost:5000/login/oauth2/code/google
 export APP_MAIL_LOG_BODY=true   # prints reset links in the console
 ./mvnw spring-boot:run
 ```

@@ -34,8 +34,8 @@ class PriceWatchIntegrationTest {
     private String signUp() throws Exception {
         String body = json.writeValueAsString(Map.of("name", "Tester", "email", "w" + UUID.randomUUID() + "@example.com", "password", "Password1"));
         String r = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        return "Bearer " + json.readTree(r).get("token").asText();
+                .andExpect(status().isOk()).andReturn().getResponse().getCookie("session").getValue();
+        return "Bearer " + r;
     }
 
     private ResultActions send(String bearer, MockHttpServletRequestBuilder request, Object body) throws Exception {

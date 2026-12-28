@@ -56,8 +56,8 @@ class BankImportIntegrationTest {
 
     private String signUp() throws Exception {
         String body = json.writeValueAsString(Map.of("name", "Tester", "email", "b" + UUID.randomUUID() + "@example.com", "password", "Password1"));
-        return "Bearer " + json.readTree(mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("token").asText();
+        return "Bearer " + mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andReturn().getResponse().getCookie("session").getValue();
     }
 
     private ResultActions call(MockHttpServletRequestBuilder r) throws Exception {

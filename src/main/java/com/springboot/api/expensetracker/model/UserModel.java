@@ -48,10 +48,6 @@ public class UserModel {
     @JsonIgnore
     private Instant lockedUntil;
 
-    /** Raised to invalidate every access token issued so far. */
-    @JsonIgnore
-    private Integer tokenVersion;
-
     /** True once Google or a password-reset email proved the user controls this address. Signup alone does not. */
     @JsonIgnore
     private Boolean emailVerified;
@@ -67,14 +63,6 @@ public class UserModel {
 
     public void setIsOauthUser(boolean b) {
         this.isOauthUser = b;
-    }
-
-    public int tokenVersionOrZero() {
-        return tokenVersion == null ? 0 : tokenVersion;
-    }
-
-    public void revokeAccessTokens() {
-        tokenVersion = tokenVersionOrZero() + 1;
     }
 
     public boolean wantsSubscriptionAlerts() {

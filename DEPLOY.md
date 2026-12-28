@@ -24,23 +24,29 @@ Tables are created automatically on first start (`spring.jpa.hibernate.ddl-auto=
 |---|---|
 | `DB_URL` | the JDBC URL from step 1 |
 | `DB_USERNAME`, `DB_PASSWORD` | database credentials |
-| `JWT_SECRET` | **at least 64 random characters** (see below) |
 | `FRONTEND_URL` | your Vercel URL, e.g. `https://your-app.vercel.app` (no trailing slash) |
 | `CORS_ALLOWED_ORIGINS` | the same Vercel URL (comma-separate if you have several) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | from Google Cloud Console. Until you have them, enter `not-configured` (Render needs a value; Google login simply won't work yet) |
 | `OPENAI_API_KEY` | your OpenAI key. Enter `not-configured` to leave the assistant off (it then says it isn't set up) |
 | `OPENAI_MODEL` | optional (default `gpt-4o-mini`). Set it if OpenAI retires that model for your account |
 
-Generate a JWT secret in PowerShell:
-
-```powershell
-$chars = [char[]]'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'; -join (1..80 | ForEach-Object { Get-Random -InputObject $chars })
-```
-
 3. Deploy. When it is live, `https://<your-service>.onrender.com/actuator/health` should return `{"status":"UP"}`.
 
 ## 3. Connect the frontend
 Set the frontend's `VITE_API_URL` to `https://<your-service>.onrender.com/api` (note the `/api`).
+
+## Sign-in cookies
+Sign-in tokens are kept in HttpOnly cookies, which page scripts can't read. For the browser to keep them, the
+frontend and this API have to be on the **same site**. `vercel.app` and `onrender.com` count as different sites,
+so the frontend's `vercel.json` forwards `/api/*` to this server and the browser only ever talks to the Vercel URL.
+See the frontend's `DEPLOY.md`. Nothing extra is needed here as long as:
+
+| Variable | Value |
+|---|---|
+| `FRONTEND_URL` | the Vercel URL (Google sign-in sends the browser back there) |
+| `CORS_ALLOWED_ORIGINS` | the Vercel URL. Only needed for local dev or a direct (not forwarded) setup |
+| `AUTH_COOKIE_SAME_SITE` | leave unset (`Lax`). `None` only works where browsers allow third-party cookies, and Safari doesn't |
+| `AUTH_COOKIE_SECURE` | leave unset (`true`) |
 
 ## 4. Google login (optional)
 In Google Cloud Console, add `https://<your-service>.onrender.com/login/oauth2/code/google` to the OAuth client's

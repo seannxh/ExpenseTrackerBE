@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.HttpStatus;
@@ -20,18 +21,21 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 import org.springframework.web.cors.CorsConfigurationSource;
 
+import javax.servlet.http.HttpServletRequest;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Set;
 
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
 
     private final CustomOAuth2SuccessHandler successHandler;
-    private final JwtUtils jwtUtils;
+    private final SessionService sessionService;
     private final ObjectMapper objectMapper;
     private final String frontendUrl;
     private final String oauthFailurePath;
@@ -45,7 +49,7 @@ public class SecurityConfig {
     private final boolean countInDatabase;
 
     public SecurityConfig(CustomOAuth2SuccessHandler successHandler,
-                          JwtUtils jwtUtils,
+                          SessionService sessionService,
                           ObjectMapper objectMapper,
                           @Value("${app.frontend.url}") String frontendUrl,
                           @Value("${app.frontend.oauth2-failure-path:/login?error=oauth}") String oauthFailurePath,
@@ -58,7 +62,7 @@ public class SecurityConfig {
                           JdbcTemplate jdbc,
                           @Value("${app.security.rate-limit.store:database}") String rateLimitStore) {
         this.successHandler = successHandler;
-        this.jwtUtils = jwtUtils;
+        this.sessionService = sessionService;
         this.objectMapper = objectMapper;
         this.frontendUrl = frontendUrl.replaceAll("/+$", "");
         this.oauthFailurePath = oauthFailurePath;
@@ -81,7 +85,7 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
                                                    @Qualifier("corsConfigurationSource") CorsConfigurationSource cors) throws Exception {
         // Filters are created here (not as @Beans) so Boot does not also register them as servlet filters.
-        JwtAuthenticationFilter jwtFilter = new JwtAuthenticationFilter(jwtUtils, userRepository);
+        SessionAuthenticationFilter sessionFilter = new SessionAuthenticationFilter(sessionService, userRepository);
         RateLimitFilter rateLimitFilter = new RateLimitFilter(rateLimits(), objectMapper, new ClientIpResolver(trustedPublicProxies));
 
         AuthenticationEntryPoint unauthorized = (req, res, ex) ->
@@ -93,7 +97,9 @@ public class SecurityConfig {
 
         http
                 .cors(c -> c.configurationSource(cors))
-                .csrf(csrf -> csrf.disable())
+                .csrf(csrf -> csrf
+                        .csrfTokenRepository(csrfTokens())
+                        .requireCsrfProtectionMatcher(SecurityConfig::needsCsrfCheck))
 
                 // API clients (XHR) must get 401 JSON, not a 302 to Google; only the OAuth routes may redirect.
                 .exceptionHandling(ex -> ex
@@ -109,10 +115,12 @@ public class SecurityConfig {
                                 "/actuator/health", "/actuator/health/**",
                                 "/oauth2/**", "/login/oauth2/**").permitAll()
                         // Only the credential-less auth endpoints are public; /me, /update, /change-password,
-                        // /delete require a valid access token.
+                        // /delete require a live session.
                         .antMatchers(HttpMethod.POST,
                                 "/api/auth/signup", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout",
+                                "/api/auth/oauth/exchange",
                                 "/api/auth/forgot-password", "/api/auth/reset-password").permitAll()
+                        .antMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
                         .anyRequest().authenticated()
                 )
 
@@ -120,12 +128,36 @@ public class SecurityConfig {
                         .successHandler(successHandler)
                         .failureHandler(oauthFailure))
 
-                // JWT first, so the rate limiter knows who is calling.
-                .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
+                // Session first, so the rate limiter knows who is calling.
+                .addFilterBefore(sessionFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
+
+    /**
+     * Double-submit CSRF protection: the token sits in a readable XSRF-TOKEN cookie, and the frontend copies it
+     * into an X-XSRF-TOKEN header. Another site can make the browser send cookies, but it can't read this one,
+     * so it can't fill in the header.
+     */
+    private static CookieCsrfTokenRepository csrfTokens() {
+        CookieCsrfTokenRepository tokens = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        tokens.setCookiePath("/");
+        return tokens;
+    }
+
+    /**
+     * Only requests that the browser could have sent on its own need the check: ones that change something and
+     * carry a sign-in cookie. A Bearer header can't be added by another site, so those requests are safe.
+     */
+    private static boolean needsCsrfCheck(HttpServletRequest request) {
+        boolean readOnly = SAFE_METHODS.contains(request.getMethod());
+        String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
+        boolean usesBearer = authorization != null && authorization.startsWith("Bearer ");
+        return !readOnly && !usesBearer && AuthCookies.hasSessionCookie(request);
+    }
+
+    private static final Set<String> SAFE_METHODS = Set.of("GET", "HEAD", "OPTIONS", "TRACE");
 
     /** Refresh is called quietly by the frontend whenever an access token expires, so it gets more room than login. */
     private static final int REFRESH_LIMIT_MULTIPLIER = 3;

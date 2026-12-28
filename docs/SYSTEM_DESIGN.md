@@ -32,7 +32,7 @@ backs its answers with the expenses they came from.
 ```mermaid
 flowchart LR
   U[Browser] --> FE[React app]
-  FE -->|JSON over HTTPS, JWT| SEC[Security filters]
+  FE -->|JSON over HTTPS, session cookie| SEC[Security filters]
   subgraph API [Spring Boot API]
     SEC --> C[Controllers]
     C --> S[Services]
@@ -76,7 +76,7 @@ however many copies run (set `RATE_LIMIT_STORE=memory` to count per server inste
 | `dto` | Request and response bodies |
 | `agent` | Chat loop and receipt scanner. `agent.tools` has one class per tool, `agent.llm` hides the AI provider |
 | `bank` | Plaid client, encrypted bank connections, turning transactions into expenses |
-| `security` | JWT, Google sign-in, rate limits, CORS |
+| `security` | Sessions and cookies, CSRF, Google sign-in, rate limits, CORS |
 | `mail`, `exception` | Email delivery, and one JSON shape for every error |
 
 **Web app**, by feature, under `src`:

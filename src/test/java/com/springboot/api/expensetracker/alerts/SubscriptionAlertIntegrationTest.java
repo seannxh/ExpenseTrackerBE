@@ -47,11 +47,11 @@ class SubscriptionAlertIntegrationTest {
         String email = "s" + UUID.randomUUID() + "@example.com";
         String body = json.writeValueAsString(Map.of("name", "Sam Rivera", "email", email, "password", "Password1"));
         String r = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+                .andExpect(status().isOk()).andReturn().getResponse().getCookie("session").getValue();
         UserModel user = users.findByEmailIgnoreCase(email).orElseThrow();
         user.setEmailVerified(verified);
         users.save(user);
-        return new Account(email, "Bearer " + json.readTree(r).get("token").asText());
+        return new Account(email, "Bearer " + r);
     }
 
     /** Two monthly charges, so the next one lands two days from today. */

@@ -14,16 +14,16 @@ import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Collections;
 
-/** Authenticates requests carrying a valid access-token Bearer header; refresh tokens are rejected here. */
-public class JwtAuthenticationFilter extends OncePerRequestFilter {
+/** Signs a request in when it carries a live session ID: in the HttpOnly session cookie, or as a Bearer header. */
+public class SessionAuthenticationFilter extends OncePerRequestFilter {
 
     private static final String BEARER_PREFIX = "Bearer ";
 
-    private final JwtUtils jwtUtils;
+    private final SessionService sessionService;
     private final UserRepository userRepository;
 
-    public JwtAuthenticationFilter(JwtUtils jwtUtils, UserRepository userRepository) {
-        this.jwtUtils = jwtUtils;
+    public SessionAuthenticationFilter(SessionService sessionService, UserRepository userRepository) {
+        this.sessionService = sessionService;
         this.userRepository = userRepository;
     }
 
@@ -33,31 +33,26 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                     FilterChain filterChain)
             throws ServletException, IOException {
 
-        String authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
         boolean alreadySignedIn = SecurityContextHolder.getContext().getAuthentication() != null;
-
-        if (authHeader != null && authHeader.startsWith(BEARER_PREFIX) && !alreadySignedIn) {
-            try {
-                JwtUtils.AccessToken token = jwtUtils.parseAccessToken(authHeader.substring(BEARER_PREFIX.length()));
-                if (!isRevoked(token)) {
-                    signIn(token.email(), request);
-                }
-            } catch (Exception ignored) {
-                // Invalid or expired token: stay unauthenticated and let the entry point answer 401.
-            }
+        if (!alreadySignedIn) {
+            sessionService.userIdFor(sessionIdFrom(request))
+                    .flatMap(userRepository::findById)
+                    .ifPresent(user -> signIn(user.getEmail(), request));
         }
-
+        // No session, or one that ran out: stay signed out and let the entry point answer 401.
         filterChain.doFilter(request, response);
     }
 
-    /** Bumping the user's token version cuts off access tokens that have not expired yet. */
-    private boolean isRevoked(JwtUtils.AccessToken token) {
-        return userRepository.findByEmailIgnoreCase(token.email())
-                .map(user -> user.tokenVersionOrZero() != token.version())
-                .orElse(false);
+    /** Browsers send the cookie; scripts and tests can send the same session ID as a Bearer header. */
+    private static String sessionIdFrom(HttpServletRequest request) {
+        String header = request.getHeader(HttpHeaders.AUTHORIZATION);
+        if (header != null && header.startsWith(BEARER_PREFIX)) {
+            return header.substring(BEARER_PREFIX.length());
+        }
+        return AuthCookies.read(request, AuthCookies.SESSION_COOKIE);
     }
 
-    private void signIn(String email, HttpServletRequest request) {
+    private static void signIn(String email, HttpServletRequest request) {
         UsernamePasswordAuthenticationToken authentication =
                 new UsernamePasswordAuthenticationToken(email, null, Collections.emptyList());
         authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));

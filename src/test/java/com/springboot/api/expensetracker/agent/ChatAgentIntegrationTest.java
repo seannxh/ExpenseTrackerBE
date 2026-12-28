@@ -50,7 +50,7 @@ class ChatAgentIntegrationTest {
         MvcResult r = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of("name", "Agent Tester", "email", email, "password", "Password1"))))
                 .andExpect(status().isOk()).andReturn();
-        bearer = "Bearer " + json.readTree(r.getResponse().getContentAsString()).get("token").asText();
+        bearer = "Bearer " + r.getResponse().getCookie("session").getValue();
         when(llm.isConfigured()).thenReturn(true);
     }
 

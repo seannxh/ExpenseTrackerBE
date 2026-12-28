@@ -7,15 +7,13 @@ import com.springboot.api.expensetracker.dto.StrongPassword;
 import com.springboot.api.expensetracker.dto.UserProfile;
 import com.springboot.api.expensetracker.exception.ApiException;
 import com.springboot.api.expensetracker.dto.LoginRequest;
-import com.springboot.api.expensetracker.model.RefreshToken;
 import com.springboot.api.expensetracker.dto.SignupRequest;
 import com.springboot.api.expensetracker.dto.UpdateUserRequest;
 import com.springboot.api.expensetracker.model.UserModel;
 import com.springboot.api.expensetracker.repository.ExpenseRepository;
 import com.springboot.api.expensetracker.repository.PasswordResetTokenRepository;
-import com.springboot.api.expensetracker.repository.RefreshTokenRepository;
 import com.springboot.api.expensetracker.repository.UserRepository;
-import com.springboot.api.expensetracker.security.JwtUtils;
+import com.springboot.api.expensetracker.security.SessionService;
 import com.springboot.api.expensetracker.security.TokenHasher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,8 +27,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 @Service
 public class AuthServiceImplement implements AuthService {
@@ -40,8 +36,7 @@ public class AuthServiceImplement implements AuthService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
-    private final JwtUtils jwtUtils;
-    private final RefreshTokenRepository refreshTokenRepository;
+    private final SessionService sessions;
     private final PasswordResetTokenRepository resetTokenRepository;
     private final ExpenseRepository expenseRepository;
     private final BudgetRepository budgetRepository;
@@ -56,8 +51,7 @@ public class AuthServiceImplement implements AuthService {
 
     public AuthServiceImplement(UserRepository userRepository,
                                 PasswordEncoder passwordEncoder,
-                                JwtUtils jwtUtils,
-                                RefreshTokenRepository refreshTokenRepository,
+                                SessionService sessions,
                                 PasswordResetTokenRepository resetTokenRepository,
                                 ExpenseRepository expenseRepository,
                                 BudgetRepository budgetRepository,
@@ -67,8 +61,7 @@ public class AuthServiceImplement implements AuthService {
                                 @Value("${app.security.lockout-minutes:15}") long lockoutMinutes) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
-        this.jwtUtils = jwtUtils;
-        this.refreshTokenRepository = refreshTokenRepository;
+        this.sessions = sessions;
         this.resetTokenRepository = resetTokenRepository;
         this.expenseRepository = expenseRepository;
         this.budgetRepository = budgetRepository;
@@ -81,7 +74,7 @@ public class AuthServiceImplement implements AuthService {
 
     @Override
     @Transactional
-    public Map<String, String> signup(SignupRequest request) {
+    public SessionService.Tokens signup(SignupRequest request) {
         String email = TokenHasher.normalizeEmail(request.getEmail());
         if (userRepository.findByEmailIgnoreCase(email).isPresent()) {
             throw ApiException.conflict("Email is already registered");
@@ -97,12 +90,12 @@ public class AuthServiceImplement implements AuthService {
         } catch (DataIntegrityViolationException e) {
             throw ApiException.conflict("Email is already registered");
         }
-        return issueTokens(newUser);
+        return sessions.start(newUser);
     }
 
     @Override
     @Transactional(noRollbackFor = ApiException.class)
-    public Map<String, String> login(LoginRequest request) {
+    public SessionService.Tokens login(LoginRequest request) {
         String email = TokenHasher.normalizeEmail(request.getEmail());
         UserModel user = userRepository.findByEmailIgnoreCase(email).orElse(null);
 
@@ -129,7 +122,7 @@ public class AuthServiceImplement implements AuthService {
             user.setLockedUntil(null);
             userRepository.save(user);
         }
-        return issueTokens(user);
+        return sessions.start(user);
     }
 
     private void registerFailure(UserModel user, Instant now) {
@@ -146,73 +139,32 @@ public class AuthServiceImplement implements AuthService {
 
     @Override
     @Transactional
-    public Map<String, String> issueTokens(UserModel user) {
-        String access = jwtUtils.generateToken(user.getEmail(), user.tokenVersionOrZero());
-        String refresh = jwtUtils.generateRefreshToken(user.getEmail());
+    public SessionService.Tokens startSessionForEmail(String email) {
+        return sessions.start(requireUser(email));
+    }
 
-        RefreshToken record = new RefreshToken();
-        record.setTokenHash(TokenHasher.sha256(refresh));
-        record.setUserId(user.getId());
-        record.setExpiresAt(Instant.now().plus(jwtUtils.getRefreshTtl()));
-        refreshTokenRepository.save(record);
+    @Override
+    public SessionService.Tokens refresh(String refreshId) {
+        return sessions.refresh(refreshId);
+    }
 
-        return tokenResponse(access, refresh);
+    @Override
+    @Transactional(readOnly = true)
+    public String emailOf(Long userId) {
+        return userRepository.findById(userId).map(UserModel::getEmail)
+                .orElseThrow(() -> ApiException.unauthorized("User no longer exists"));
     }
 
     @Override
     @Transactional
-    public Map<String, String> refreshToken(String refreshToken) {
-        String invalid = "Invalid or expired refresh token";
-        String email;
-        try {
-            email = jwtUtils.parseSubject(refreshToken, JwtUtils.REFRESH);
-        } catch (Exception e) {
-            throw ApiException.unauthorized(invalid);
-        }
-
-        RefreshToken stored = refreshTokenRepository.findByTokenHash(TokenHasher.sha256(refreshToken))
-                .filter(t -> !t.isRevoked() && t.getExpiresAt().isAfter(Instant.now()))
-                .orElseThrow(() -> ApiException.unauthorized(invalid));
-
-        UserModel user = userRepository.findByEmailIgnoreCase(email)
-                .filter(u -> u.getId().equals(stored.getUserId()))
-                .orElseThrow(() -> ApiException.unauthorized(invalid));
-
-        // The refresh token is not rotated: the current frontend keeps using the one it already has.
-        String access = jwtUtils.generateToken(user.getEmail(), user.tokenVersionOrZero());
-        return tokenResponse(access, refreshToken);
-    }
-
-    /** "token" is what the current frontend reads; "accessToken" is the same value for newer clients. */
-    private static Map<String, String> tokenResponse(String access, String refresh) {
-        Map<String, String> tokens = new LinkedHashMap<>();
-        tokens.put("token", access);
-        tokens.put("accessToken", access);
-        tokens.put("refreshToken", refresh);
-        return tokens;
-    }
-
-    @Override
-    @Transactional
-    public void logout(String refreshToken, boolean allDevices, String authenticatedEmail) {
-        if (refreshToken != null && !refreshToken.isBlank()) {
-            refreshTokenRepository.findByTokenHash(TokenHasher.sha256(refreshToken)).ifPresent(t -> {
-                if (allDevices) {
-                    refreshTokenRepository.revokeAllForUser(t.getUserId());
-                } else {
-                    t.setRevoked(true);
-                    refreshTokenRepository.save(t);
-                }
-            });
-        }
+    public void logout(String sessionId, String refreshId, boolean allDevices, String authenticatedEmail) {
+        sessions.end(sessionId, refreshId);
         if (allDevices && authenticatedEmail != null) {
-            userRepository.findByEmailIgnoreCase(authenticatedEmail)
-                    .ifPresent(u -> refreshTokenRepository.revokeAllForUser(u.getId()));
+            userRepository.findByEmailIgnoreCase(authenticatedEmail).ifPresent(u -> sessions.endAllFor(u.getId()));
         }
     }
 
-    @Override
-    public UserProfile me(String email) {
+public UserProfile me(String email) {
         return UserProfile.from(requireUser(email));
     }
 
@@ -258,11 +210,9 @@ public class AuthServiceImplement implements AuthService {
             throw ApiException.badRequest(StrongPassword.MESSAGE);
         }
         user.setPassword(passwordEncoder.encode(newPassword));
-        // Sign out every session, this one included: old access tokens stop working right away,
-        // and old refresh tokens can't mint new ones. The user signs in again with the new password.
-        user.revokeAccessTokens();
         userRepository.save(user);
-        refreshTokenRepository.revokeAllForUser(user.getId());
+        // Sign out every session, this one included. The user signs in again with the new password.
+        sessions.endAllFor(user.getId());
     }
 
     @Override
@@ -273,7 +223,7 @@ public class AuthServiceImplement implements AuthService {
         budgetRepository.deleteByUserId(user.getId());
         dealService.deleteAllForUser(user.getId());
         bankService.disconnectAll(user.getId());
-        refreshTokenRepository.deleteByUserId(user.getId());
+        sessions.deleteAllFor(user.getId());
         resetTokenRepository.deleteByUserId(user.getId());
         userRepository.delete(user);
     }
@@ -294,8 +244,7 @@ public class AuthServiceImplement implements AuthService {
             // someone else, so it and every session they hold stop working. The owner can set a new one by email.
             user.setPassword(null);
             user.setIsOauthUser(true);
-            user.revokeAccessTokens();
-            refreshTokenRepository.revokeAllForUser(user.getId());
+            sessions.endAllFor(user.getId());
             log.info("Account id={} claimed through Google; unverified password removed", user.getId());
         }
         user.setEmailVerified(true);
