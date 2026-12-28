@@ -375,6 +375,24 @@ class SocialIntegrationTest {
     }
 
     @Test
+    void sharingAClipCarriesItsVideoLink() throws Exception {
+        Person a = signUp("Cleo Clip");
+        Person b = signUp("Dax Clip");
+        befriend(a, b);
+        Map<String, Object> clip = new HashMap<>();
+        clip.put("title", "Costco haul under $50");
+        clip.put("category", "Groceries");
+        clip.put("store", "Costco");
+        clip.put("channel", "IN_STORE");
+        clip.put("videoUrl", "https://www.tiktok.com/@someone/video/123");
+        long id = read(send(post("/api/deals"), b.bearer, clip).andExpect(status().isOk())).get("id").asLong();
+
+        JsonNode sent = read(send(post("/api/messages"), a.bearer, Map.of("to", b.username, "sharedPostId", id))
+                .andExpect(status().isOk()));
+        assertEquals("https://www.tiktok.com/@someone/video/123", sent.get("sharedPost").get("videoUrl").asText());
+    }
+
+    @Test
     void reportingAMessageYouReceived() throws Exception {
         Person a = signUp("Ray Reporter");
         Person b = signUp("Sal Sender");

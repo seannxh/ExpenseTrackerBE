@@ -248,7 +248,7 @@ public class MessageService {
             return SharedPostCard.unavailable(postId);
         }
         return new SharedPostCard(p.getId(), true, p.getTitle(), p.getStore(), p.getPrice(), p.getCategory(),
-                p.getUrl(), authors.getOrDefault(p.getAuthorId(), ProfileService.UNKNOWN));
+                p.getUrl(), p.getVideoUrl(), p.isHasImage(), authors.getOrDefault(p.getAuthorId(), ProfileService.UNKNOWN));
     }
 
     private static String preview(DirectMessage m) {
