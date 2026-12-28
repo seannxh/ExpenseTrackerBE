@@ -60,8 +60,8 @@ flowchart LR
 | Banks | Plaid (Link and Transactions) |
 | Hosting | API on Render from the `deploy/render` branch, web app on Vercel from `main`. The old AWS deploy workflow is disabled |
 
-The API is stateless apart from rate-limit counters, which live in memory. Running several copies would need shared
-counters (for example Redis).
+The API keeps no state in memory. Rate-limit counters live in the `rate_limit_counters` table, so the limits hold
+however many copies run (set `RATE_LIMIT_STORE=memory` to count per server instead).
 
 ## 3. Code layout
 

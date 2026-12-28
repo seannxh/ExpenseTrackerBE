@@ -1,6 +1,6 @@
 package com.springboot.api.expensetracker;
 
-import com.springboot.api.expensetracker.security.RateLimiter;
+import com.springboot.api.expensetracker.security.InMemoryRateLimiter;
 import com.springboot.api.expensetracker.security.TokenHasher;
 import org.junit.jupiter.api.Test;
 
@@ -15,7 +15,7 @@ class UnitTests {
     @Test
     void rateLimiterBlocksAfterMaxAndRecoversAfterWindow() {
         AtomicLong now = new AtomicLong(1_000);
-        RateLimiter limiter = new RateLimiter(2, Duration.ofSeconds(10), now::get);
+        InMemoryRateLimiter limiter = new InMemoryRateLimiter(2, Duration.ofSeconds(10), now::get);
 
         assertTrue(limiter.tryAcquire("ip"));
         assertTrue(limiter.tryAcquire("ip"));
