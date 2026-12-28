@@ -59,3 +59,10 @@ and the `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` and `APP_MAIL
 ## Old AWS pipeline
 `.github/workflows/deploy.yml` still deploys to Elastic Beanstalk on every push to `main`. If you move to Render,
 delete or disable that workflow so it doesn't keep failing or deploying a second copy.
+
+## Keeping the free service awake
+A free service sleeps after 15 minutes without traffic. `.github/workflows/keep-awake.yml` pings
+`/actuator/health` every 10 minutes so the first visitor doesn't wait for it to start. To turn it on, add a repository
+variable named `RENDER_HEALTH_URL` (Settings → Secrets and variables → Actions → Variables) set to
+`https://<your-service>.onrender.com/actuator/health`. Render's free plan doesn't forbid this, and one always-on service
+fits inside the 750 free instance hours a workspace gets each month (a month has at most 744 hours).

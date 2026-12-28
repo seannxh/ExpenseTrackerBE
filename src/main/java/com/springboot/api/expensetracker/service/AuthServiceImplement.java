@@ -178,6 +178,10 @@ public UserProfile me(String email) {
             user.setMonthlyTakeHome(v == null || v.signum() == 0 ? null : v.setScale(2, RoundingMode.UNNECESSARY));
         }
 
+        if (request.getSubscriptionAlerts() != null) {
+            user.setSubscriptionAlerts(request.getSubscriptionAlerts());
+        }
+
         if (request.getPassword() != null && !request.getPassword().isBlank()) {
             if (request.getCurrentPassword() == null || request.getCurrentPassword().isBlank()) {
                 throw ApiException.badRequest(
