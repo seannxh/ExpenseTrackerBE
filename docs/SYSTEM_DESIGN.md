@@ -189,14 +189,14 @@ Merge in this order, the API first. Merging API PR 1 deploys to AWS, because `de
 | 3 | [#3](https://github.com/seannxh/ExpenseTrackerBE/pull/3) | Tests on every pull request |
 | 4 | [#4](https://github.com/seannxh/ExpenseTrackerBE/pull/4) | Expense agent with evidence, several drafts and time zones |
 | 5 | [#5](https://github.com/seannxh/ExpenseTrackerBE/pull/5) | Receipts, statement import, budgets |
-| 6 | `chore/project-structure` | This document and tidier packages |
+| 6 | [#6](https://github.com/seannxh/ExpenseTrackerBE/pull/6) | This document and tidier packages |
 
 | Order | Web pull request | Adds |
 |---|---|---|
 | 1 | [#6](https://github.com/seannxh/ExpenseTrackerFE/pull/6) | Confirming drafted expenses |
 | 2 | [#7](https://github.com/seannxh/ExpenseTrackerFE/pull/7) | Redesign |
 | 3 | [#8](https://github.com/seannxh/ExpenseTrackerFE/pull/8) | Receipts, import, budgets, weekly check-in |
-| 4 | `chore/project-structure` | Feature folders and the first tests |
+| 4 | [#9](https://github.com/seannxh/ExpenseTrackerFE/pull/9) | Feature folders and the first tests |
 
 **Tested:** API unit and integration tests, web unit tests, and the real app in Chrome against the real API with an in-memory
 database and a scripted AI stand-in. **Not yet tested:** a live AI model, MySQL, Google sign-in, real email, and the Docker image.
