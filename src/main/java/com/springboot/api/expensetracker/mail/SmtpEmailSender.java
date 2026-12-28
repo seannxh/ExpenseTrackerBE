@@ -41,7 +41,7 @@ public class SmtpEmailSender implements EmailSender {
                 helper.setTo(to);
                 helper.setSubject(subject);
                 helper.setText(email.text(), email.html());
-            } catch (javax.mail.MessagingException e) {
+            } catch (jakarta.mail.MessagingException e) {
                 throw new MailPreparationException(e);
             }
         });

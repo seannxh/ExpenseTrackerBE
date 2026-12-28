@@ -3,8 +3,10 @@ package com.springboot.api.expensetracker.community;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
-import javax.persistence.*;
+import jakarta.persistence.*;
 import java.time.Instant;
 
 /** Every hold, removal and restore, by the agent or a reviewer, so a takedown can always be explained and undone. */
@@ -22,6 +24,8 @@ public class ModerationDecision {
     private Long id;
 
     @Enumerated(EnumType.STRING)
+
+    @JdbcTypeCode(SqlTypes.VARCHAR) // a plain varchar, as before Hibernate 6, not a MySQL ENUM
     @Column(nullable = false, length = 10)
     private TargetType targetType;
 
@@ -29,6 +33,8 @@ public class ModerationDecision {
     private Long targetId;
 
     @Enumerated(EnumType.STRING)
+
+    @JdbcTypeCode(SqlTypes.VARCHAR) // a plain varchar, as before Hibernate 6, not a MySQL ENUM
     @Column(nullable = false, length = 10)
     private ModerationVerdict verdict;
 

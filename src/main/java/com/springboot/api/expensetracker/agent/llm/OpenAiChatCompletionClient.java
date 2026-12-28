@@ -114,7 +114,7 @@ public class OpenAiChatCompletionClient implements ChatCompletionClient {
     }
 
     private LlmException classify(HttpClientErrorException e) {
-        int status = e.getRawStatusCode();
+        int status = e.getStatusCode().value();
         LlmException.Reason reason;
         if (status == 429) {
             // OpenAI uses 429 both for "no credit left" and for plain rate limiting.

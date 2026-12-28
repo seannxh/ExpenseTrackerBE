@@ -1,6 +1,6 @@
 package com.springboot.api.expensetracker.social;
 
-import javax.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotBlank;
 
 public record UsernameRequest(@NotBlank(message = "Pick a username") String username) {
 }

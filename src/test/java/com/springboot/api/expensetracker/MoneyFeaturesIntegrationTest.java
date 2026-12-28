@@ -38,7 +38,7 @@ class MoneyFeaturesIntegrationTest {
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
-    @Autowired javax.persistence.EntityManagerFactory entityManagerFactory;
+    @Autowired jakarta.persistence.EntityManagerFactory entityManagerFactory;
     @MockBean ChatCompletionClient llm;
     private String bearer;
 

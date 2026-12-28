@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
         "spring.datasource.url=jdbc:h2:mem:flywaytest;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
         "spring.flyway.enabled=true",
         // Production's dialect, so the id table hibernate_sequence is checked as MySQL uses it.
-        "spring.jpa.database-platform=org.hibernate.dialect.MySQL8Dialect",
+        "spring.jpa.database-platform=org.hibernate.dialect.MySQLDialect",
         "spring.jpa.hibernate.ddl-auto=validate"})
 @ActiveProfiles("test")
 class FlywayMigrationTest {

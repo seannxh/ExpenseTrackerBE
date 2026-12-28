@@ -1,7 +1,7 @@
 package com.springboot.api.expensetracker.community;
 
-import javax.validation.constraints.NotBlank;
-import javax.validation.constraints.Size;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 public record CommentRequest(
         @NotBlank(message = "Write something first")

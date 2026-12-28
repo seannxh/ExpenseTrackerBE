@@ -1,7 +1,7 @@
 package com.springboot.api.expensetracker.social;
 
-import javax.validation.constraints.NotBlank;
-import javax.validation.constraints.Size;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 /** A message to a friend: text, a deal post to share, or both. */
 public record SendMessageRequest(

@@ -18,7 +18,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-import javax.servlet.http.Cookie;
+import jakarta.servlet.http.Cookie;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;

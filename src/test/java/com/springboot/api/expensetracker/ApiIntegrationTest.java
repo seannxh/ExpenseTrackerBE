@@ -69,7 +69,7 @@ class ApiIntegrationTest {
     }
 
     static String cookie(MvcResult r, String name) {
-        javax.servlet.http.Cookie c = r.getResponse().getCookie(name);
+        jakarta.servlet.http.Cookie c = r.getResponse().getCookie(name);
         assertNotNull(c, name + " cookie should be set");
         return c.getValue();
     }

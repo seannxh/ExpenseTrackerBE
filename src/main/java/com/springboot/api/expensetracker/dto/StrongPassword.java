@@ -1,8 +1,8 @@
 package com.springboot.api.expensetracker.dto;
 
-import javax.validation.Constraint;
-import javax.validation.Payload;
-import javax.validation.constraints.Pattern;
+import jakarta.validation.Constraint;
+import jakarta.validation.Payload;
+import jakarta.validation.constraints.Pattern;
 import java.lang.annotation.*;
 
 /** 8-72 characters (72 is the BCrypt input limit) with at least one digit and one uppercase letter. */
