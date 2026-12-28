@@ -30,15 +30,8 @@ public class RefreshToken {
 
     private boolean revoked;
 
-    /**
-     * True once this token was swapped for a new one. Seeing it again means someone copied it.
-     * Boxed so rows created before this column existed (NULL) still load.
-     */
-    private Boolean rotated;
-
-    public boolean wasRotated() {
-        return Boolean.TRUE.equals(rotated);
-    }
+    /** When this token was swapped for a new one; null if it never was. Seeing it again means someone copied it. */
+    private Instant rotatedAt;
 
     private Instant createdAt = Instant.now();
 }

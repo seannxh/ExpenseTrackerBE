@@ -2,7 +2,10 @@ package com.springboot.api.expensetracker;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.mail.EmailSender;
+import com.springboot.api.expensetracker.model.RefreshToken;
+import com.springboot.api.expensetracker.repository.RefreshTokenRepository;
 import com.springboot.api.expensetracker.security.OAuthLoginCodes;
+import com.springboot.api.expensetracker.security.TokenHasher;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -16,6 +19,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import javax.servlet.http.Cookie;
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
@@ -34,6 +38,7 @@ class CookieAuthIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired OAuthLoginCodes oauthCodes;
+    @Autowired RefreshTokenRepository refreshTokens;
     @MockBean EmailSender emailSender;
 
     record Browser(Cookie access, Cookie refresh) {
@@ -144,7 +149,15 @@ class CookieAuthIntegrationTest {
         Cookie newSession = refreshed.getResponse().getCookie("session");
         Cookie newRefresh = refreshed.getResponse().getCookie("refresh");
 
-        // The old refresh ID coming back means someone else has a copy of it.
+        // Right after the swap, a second tab sending the old ID only fails; the new session keeps working.
+        mvc.perform(post("/api/auth/refresh").cookie(b.refresh(), csrf).header("X-XSRF-TOKEN", csrf.getValue()))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/auth/me").cookie(newSession)).andExpect(status().isOk());
+
+        // Later, the old refresh ID coming back means someone else has a copy of it.
+        RefreshToken old = refreshTokens.findByTokenHash(TokenHasher.sha256(b.refresh().getValue())).orElseThrow();
+        old.setRotatedAt(Instant.now().minusSeconds(60));
+        refreshTokens.save(old);
         mvc.perform(post("/api/auth/refresh").cookie(b.refresh(), csrf).header("X-XSRF-TOKEN", csrf.getValue()))
                 .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/auth/me").cookie(newSession)).andExpect(status().isUnauthorized());

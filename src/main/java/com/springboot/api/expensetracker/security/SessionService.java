@@ -35,6 +35,12 @@ public class SessionService {
     private static final Logger log = LoggerFactory.getLogger(SessionService.class);
     private static final String INVALID_REFRESH = "Invalid or expired refresh token";
 
+    /**
+     * Two tabs can run out at the same moment and both send the same refresh ID. The second one, a few seconds
+     * after the swap, is not theft, so it only fails; the tab then uses the cookie the first one got.
+     */
+    static final Duration SAME_BROWSER_GRACE = Duration.ofSeconds(30);
+
     /** What the browser gets after signing in: two IDs for its cookies and who signed in. */
     public record Tokens(String sessionId, String refreshId, Long userId) {
     }
@@ -99,18 +105,18 @@ public class SessionService {
         RefreshToken stored = refreshTokens.findByTokenHash(TokenHasher.sha256(refreshId))
                 .orElseThrow(() -> ApiException.unauthorized(INVALID_REFRESH));
 
-        if (stored.wasRotated()) {
-            // This refresh ID was already swapped for a new one, so someone else has a copy of it.
+        Instant now = Instant.now();
+        if (stored.getRotatedAt() != null && stored.getRotatedAt().plus(SAME_BROWSER_GRACE).isBefore(now)) {
+            // This refresh ID was swapped for a new one a while ago, so someone else has a copy of it.
             log.warn("Reused refresh token for user id={}; ending all of their sessions", stored.getUserId());
             endAllFor(stored.getUserId());
             throw ApiException.unauthorized(INVALID_REFRESH);
         }
-        Instant now = Instant.now();
         if (stored.isRevoked() || !stored.getExpiresAt().isAfter(now)) {
             throw ApiException.unauthorized(INVALID_REFRESH);
         }
         stored.setRevoked(true);
-        stored.setRotated(true);
+        stored.setRotatedAt(now);
         refreshTokens.save(stored);
         sessions.deleteByRefreshTokenId(stored.getId());
 
