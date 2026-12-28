@@ -45,8 +45,8 @@ class SocialIntegrationTest {
         String email = "s" + UUID.randomUUID() + "@example.com";
         String body = json.writeValueAsString(Map.of("name", name, "email", email, "password", "Password1"));
         String r = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        String bearer = "Bearer " + json.readTree(r).get("token").asText();
+                .andExpect(status().isOk()).andReturn().getResponse().getCookie("session").getValue();
+        String bearer = "Bearer " + r;
         String username = read(send(get("/api/profile"), bearer, null).andExpect(status().isOk())).get("username").asText();
         return new Person(bearer, username, email);
     }
