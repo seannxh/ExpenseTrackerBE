@@ -16,6 +16,8 @@ public interface ExpenseService {
 
     List<ExpenseResponse> getUserExpenses(ExpenseFilter filter, String email);
     Page<ExpenseResponse> getUserExpensesPage(ExpenseFilter filter, int page, int size, String email);
+    /** Count and money totals for every row the filter matches, so a paged list can show the whole total. */
+    ExpenseTotals totals(ExpenseFilter filter, String email);
 
     List<CategoryTotal> summaryByCategory(LocalDate start, LocalDate end, String email);
     /** Ids of the matching expenses; any filter may be null. */

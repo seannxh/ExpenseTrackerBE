@@ -54,7 +54,7 @@ supported categories (case-insensitive input is normalised, e.g. `food` becomes 
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/expenses/myexpense?startDate&endDate&sort&search&page&size` | `sort` = `asc`/`desc` by date (default `desc`); `search` matches title or category. **No `page`/`size`: plain JSON array.** With either: `{content, page, size, totalElements, totalPages, first, last}` (default size 20, max 100, page starts at 0) |
+| GET | `/expenses/myexpense?startDate&endDate&sort&search&category&page&size` | `sort` = `asc`/`desc` by date (default `desc`) or `amount_desc`/`amount_asc`; `search` matches title or category; `category` is one exact category. **No `page`/`size`: plain JSON array.** With either: `{content, page, size, totalElements, totalPages, first, last}` (default size 20, max 100, page starts at 0) |
 | POST | `/expenses/create` | body `{title, amount, category, date}`, returns 201 + expense |
 | POST | `/expenses/import` | `{expenses: [...]}` (max 1000), e.g. bank-statement rows. Skips rows already recorded; returns `{added, skipped}` |
 | POST | `/receipts/scan` | multipart `image` (JPEG/PNG/WebP, max 6 MB) and optional `timezone`. Returns `{expense, needsReview}`; saves nothing and never stores the image. Needs `OPENAI_API_KEY` and a model that accepts images |
@@ -67,6 +67,7 @@ supported categories (case-insensitive input is normalised, e.g. `food` becomes 
 | GET | `/expenses/{id}` | 404 if it is not yours |
 | PUT | `/expenses/{id}` | same body as create |
 | DELETE | `/expenses/{id}` | returns the text `Expense deleted` |
+| GET | `/expenses/myexpense/totals?startDate&endDate&search&category` | `{count, netSpent, income}` for every row the filters match: refunds come off `netSpent`, income is counted apart |
 | GET | `/expenses/summary-by-category?startDate&endDate` | `[{category, total}]`, largest first |
 | GET | `/expenses/dashboard?startDate&endDate` | see below; defaults to the current month |
 | GET | `/expenses/export?startDate&endDate&sort&search` | `text/csv` download (`expenses.csv`), formula-injection safe |
