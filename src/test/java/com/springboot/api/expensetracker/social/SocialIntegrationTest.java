@@ -309,9 +309,11 @@ class SocialIntegrationTest {
         JsonNode list = read(send(get("/api/messages"), b.bearer, null));
         assertEquals(a.username, list.get(0).get("username").asText());
         assertEquals("grab eggs", list.get(0).get("preview").asText());
-        assertEquals(2, list.get(0).get("unread").asInt());
-        assertEquals(2, read(send(get("/api/messages/unread"), b.bearer, null)).get("messages").asInt());
+        // Replying counts as reading what came before, so only "grab eggs" is unread.
+        assertEquals(1, list.get(0).get("unread").asInt());
+        assertEquals(1, read(send(get("/api/messages/unread"), b.bearer, null)).get("messages").asInt());
 
+        // The read marker never moves back.
         send(post("/api/messages/with/" + a.username + "/read"), b.bearer, Map.of("upTo", first)).andExpect(status().isOk());
         assertEquals(1, read(send(get("/api/messages/unread"), b.bearer, null)).get("messages").asInt());
         send(post("/api/messages/with/" + a.username + "/read"), b.bearer, Map.of("upTo", third)).andExpect(status().isOk());
