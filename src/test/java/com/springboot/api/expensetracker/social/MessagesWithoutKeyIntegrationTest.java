@@ -18,8 +18,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Without MESSAGE_KEY the server refuses to send, rather than quietly saving plain text. */
-@SpringBootTest(properties = "app.social.message-key=")
+/**
+ * Without MESSAGE_KEY the server refuses to send, rather than quietly saving plain text. This needs its own Spring
+ * context, so it also gets its own in-memory database: sharing the default one would let this context's
+ * create-drop wipe tables that other test classes are using.
+ */
+@SpringBootTest(properties = {
+        "app.social.message-key=",
+        "spring.datasource.url=jdbc:h2:mem:messages_without_key;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE"})
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class MessagesWithoutKeyIntegrationTest {
