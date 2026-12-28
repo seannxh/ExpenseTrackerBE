@@ -25,6 +25,13 @@ public class ExpenseModel {
 
     private String category;
 
+    /** The settled bank transaction this expense stands for, if any. Keeps a purchase from being added twice. */
+    @Column(unique = true, length = 100)
+    private String bankTransactionId;
+
+    /** Set only when the bank created this expense; null when the user recorded it and it was matched later. */
+    private Long bankConnectionId;
+
     @Override
     public String toString() {
         return "ExpenseModel{id=" + id + ", title='" + title + "', amount=" + amount + ", date=" + date + "}";
