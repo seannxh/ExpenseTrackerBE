@@ -1,0 +1,669 @@
+package com.springboot.api.expensetracker.community;
+
+import com.springboot.api.expensetracker.dto.PageResponse;
+import com.springboot.api.expensetracker.exception.ApiException;
+import com.springboot.api.expensetracker.model.UserModel;
+import com.springboot.api.expensetracker.repository.UserRepository;
+import com.springboot.api.expensetracker.service.ExpenseServiceImplement;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.RoundingMode;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * The deals community: posts, votes, replies, photos, reports and blocks. Anyone signed in can read and post; only the
+ * author can edit or delete. The moderation agent checks every new or edited post and reply; enough reports hide an
+ * item for review; blocking someone hides their posts and replies from you. Reviewers work in {@link ReviewService}.
+ */
+@Service
+@Transactional
+public class DealService {
+
+    static final int MAX_PAGE_SIZE = 50;
+    static final int DEFAULT_PAGE_SIZE = 20;
+    static final int DEFAULT_REPORT_HIDE_THRESHOLD = 3;
+    static final int MAX_COMMENTS_PER_MINUTE = 10;
+    /** JPQL "not in" can't take an empty list; no user has this id. */
+    private static final Long NO_USER = -1L;
+
+    private static final Sort NEWEST = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
+    private static final Sort TOP = Sort.by(Sort.Order.desc("score"), Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
+
+    private final DealPostRepository posts;
+    private final DealVoteRepository votes;
+    private final DealReportRepository reports;
+    private final UserBlockRepository blocks;
+    private final DealCommentRepository comments;
+    private final DealCommentReportRepository commentReports;
+    private final DealImageRepository images;
+    private final DealSaveRepository saves;
+    private final ModerationDecisionRepository decisions;
+    private final ModerationAgent moderator;
+    private final UserRepository users;
+    private final int reportHideThreshold;
+    private final Clock clock;
+
+    @Autowired
+    public DealService(DealPostRepository posts, DealVoteRepository votes, DealReportRepository reports,
+                       UserBlockRepository blocks, DealCommentRepository comments,
+                       DealCommentReportRepository commentReports, DealImageRepository images,
+                       DealSaveRepository saves, ModerationDecisionRepository decisions, ModerationAgent moderator, UserRepository users,
+                       @Value("${app.community.report-hide-threshold:" + DEFAULT_REPORT_HIDE_THRESHOLD + "}") int reportHideThreshold) {
+        this(posts, votes, reports, blocks, comments, commentReports, images, saves, decisions, moderator, users,
+                reportHideThreshold, Clock.systemUTC());
+    }
+
+    DealService(DealPostRepository posts, DealVoteRepository votes, DealReportRepository reports,
+                UserBlockRepository blocks, DealCommentRepository comments, DealCommentReportRepository commentReports,
+                DealImageRepository images, DealSaveRepository saves, ModerationDecisionRepository decisions,
+                ModerationAgent moderator,
+                UserRepository users, int reportHideThreshold, Clock clock) {
+        this.posts = posts;
+        this.votes = votes;
+        this.reports = reports;
+        this.blocks = blocks;
+        this.comments = comments;
+        this.commentReports = commentReports;
+        this.images = images;
+        this.saves = saves;
+        this.decisions = decisions;
+        this.moderator = moderator;
+        this.users = users;
+        this.reportHideThreshold = Math.max(1, reportHideThreshold);
+        this.clock = clock;
+    }
+
+    // ---------------------------------------------------------------- posts
+
+    /**
+     * {@code sort}: "new" (default) or "top". {@code category} optional, one of the app's spending categories.
+     * {@code videoOnly} keeps only posts with a video link, for the swipeable video feed.
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<DealPostResponse> feed(String sort, String category, boolean videoOnly, Integer page,
+                                               Integer size, String email) {
+        UserModel me = requireUser(email);
+        int p = page == null ? 0 : page;
+        int s = size == null ? DEFAULT_PAGE_SIZE : size;
+        if (p < 0 || s < 1 || s > MAX_PAGE_SIZE) {
+            throw ApiException.badRequest("page must be 0 or more and size between 1 and " + MAX_PAGE_SIZE + ".");
+        }
+        String cat = category == null || category.isBlank() ? null : validCategory(category);
+        Page<DealPost> found = posts.findLive(DealStatus.VISIBLE, cat, liveSince(), hiddenFor(me), videoOnly,
+                PageRequest.of(p, s, sortFor(sort)));
+        return page(found, me);
+    }
+
+    /** Deals you saved, newest save first. */
+    @Transactional(readOnly = true)
+    public PageResponse<DealPostResponse> saved(Integer page, Integer size, String email) {
+        UserModel me = requireUser(email);
+        int p = page == null ? 0 : page;
+        int s = size == null ? DEFAULT_PAGE_SIZE : size;
+        if (p < 0 || s < 1 || s > MAX_PAGE_SIZE) {
+            throw ApiException.badRequest("page must be 0 or more and size between 1 and " + MAX_PAGE_SIZE + ".");
+        }
+        return page(posts.findSaved(me.getId(), DealStatus.VISIBLE, hiddenFor(me), PageRequest.of(p, s)), me);
+    }
+
+    /** Saves or unsaves a deal for yourself. Nobody else sees what you saved. */
+    public DealPostResponse save(Long id, boolean saved, String email) {
+        UserModel me = requireUser(email);
+        findOthersVisible(id, me);
+        var existing = saves.findByPostIdAndUserId(id, me.getId());
+        if (saved && existing.isEmpty()) {
+            DealSave s = new DealSave();
+            s.setPostId(id);
+            s.setUserId(me.getId());
+            s.setCreatedAt(Instant.now(clock));
+            saves.saveAndFlush(s);
+        } else if (!saved) {
+            existing.ifPresent(saves::delete);
+            saves.flush();
+        }
+        return get(id, email);
+    }
+
+    private PageResponse<DealPostResponse> page(Page<DealPost> found, UserModel me) {
+        List<DealPostResponse> content = toResponses(found.getContent(), me);
+        return new PageResponse<>(content, found.getNumber(), found.getSize(), found.getTotalElements(),
+                found.getTotalPages(), found.isFirst(), found.isLast());
+    }
+
+    @Transactional(readOnly = true)
+    public DealPostResponse get(Long id, String email) {
+        UserModel me = requireUser(email);
+        return toResponses(List.of(findReadable(id, me)), me).get(0);
+    }
+
+    public DealPostResponse create(DealPostRequest request, String email) {
+        UserModel me = requireUser(email);
+        DealPost post = new DealPost();
+        post.setAuthorId(me.getId());
+        apply(post, request);
+        post.setCreatedAt(Instant.now(clock));
+        posts.saveAndFlush(post);
+        moderate(post);
+        return toResponses(List.of(post), me).get(0);
+    }
+
+    public DealPostResponse update(Long id, DealPostRequest request, String email) {
+        UserModel me = requireUser(email);
+        DealPost post = findOwned(id, me);
+        if (post.getStatus() != DealStatus.VISIBLE) {
+            throw ApiException.conflict("This deal is under review, so it can't be edited right now.");
+        }
+        apply(post, request);
+        post.setUpdatedAt(Instant.now(clock));
+        posts.saveAndFlush(post);
+        moderate(post);
+        return toResponses(List.of(post), me).get(0);
+    }
+
+    public void delete(Long id, String email) {
+        UserModel me = requireUser(email);
+        DealPost post = findOwned(id, me);
+        removePosts(List.of(post.getId()));
+    }
+
+    /** Sets, changes or clears (0) the caller's vote and returns the post with its new score. */
+    public DealPostResponse vote(Long id, int value, String email) {
+        UserModel me = requireUser(email);
+        DealPost post = findOthersVisible(id, me);
+        if (post.getAuthorId().equals(me.getId())) {
+            throw ApiException.badRequest("You can't vote on your own deal.");
+        }
+        DealVote existing = votes.findByPostIdAndUserId(id, me.getId()).orElse(null);
+        int previous = existing == null ? 0 : existing.getValue();
+        if (value == previous) {
+            return get(id, email);
+        }
+        if (value == 0) {
+            votes.delete(existing);
+        } else if (existing == null) {
+            DealVote v = new DealVote();
+            v.setPostId(id);
+            v.setUserId(me.getId());
+            v.setValue(value);
+            votes.save(v);
+        } else {
+            existing.setValue(value);
+            votes.save(existing);
+        }
+        votes.flush();
+        posts.addToScore(id, value - previous);
+        return get(id, email);
+    }
+
+    // ---------------------------------------------------------------- photos
+
+    /** Adds or replaces the deal's one photo. JPEG, PNG or WebP, decided from the bytes. */
+    public DealPostResponse setImage(Long id, byte[] bytes, String email) {
+        UserModel me = requireUser(email);
+        DealPost post = findOwned(id, me);
+        if (bytes == null || bytes.length == 0) {
+            throw ApiException.badRequest("Pick a photo first.");
+        }
+        if (bytes.length > DealImage.MAX_BYTES) {
+            throw ApiException.badRequest("That photo is too large. Try a smaller one.");
+        }
+        String type = imageType(bytes);
+        if (type == null) {
+            throw ApiException.badRequest("Photos can be JPEG, PNG or WebP.");
+        }
+        DealImage image = images.findByPostId(id).orElseGet(DealImage::new);
+        image.setPostId(id);
+        image.setContentType(type);
+        image.setData(bytes);
+        images.saveAndFlush(image);
+        post.setHasImage(true);
+        posts.saveAndFlush(post);
+        return toResponses(List.of(post), me).get(0);
+    }
+
+    public void removeImage(Long id, String email) {
+        UserModel me = requireUser(email);
+        DealPost post = findOwned(id, me);
+        images.deleteByPostIdIn(List.of(id));
+        post.setHasImage(false);
+        posts.saveAndFlush(post);
+    }
+
+    /** The photo, for anyone who can see the post. */
+    @Transactional(readOnly = true)
+    public DealImage image(Long id, String email) {
+        UserModel me = requireUser(email);
+        findReadable(id, me);
+        return images.findByPostId(id).orElseThrow(() -> ApiException.notFound("No photo on this deal"));
+    }
+
+    static String imageType(byte[] b) {
+        if (b.length < 12) {
+            return null;
+        }
+        if ((b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF) {
+            return "image/jpeg";
+        }
+        if ((b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') {
+            return "image/png";
+        }
+        if (b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F' && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P') {
+            return "image/webp";
+        }
+        return null;
+    }
+
+    // ---------------------------------------------------------------- replies
+
+    /** Replies under a post, oldest first, without people you blocked. Your own held replies show to you. */
+    @Transactional(readOnly = true)
+    public List<CommentResponse> comments(Long postId, String email) {
+        UserModel me = requireUser(email);
+        findReadable(postId, me);
+        List<DealComment> thread = comments.findThread(postId, DealStatus.VISIBLE, me.getId(), hiddenFor(me));
+        Map<Long, UserModel> authors = authors(thread.stream().map(DealComment::getAuthorId).collect(Collectors.toSet()));
+        return thread.stream().map(c -> toResponse(c, authors.get(c.getAuthorId()), me)).toList();
+    }
+
+    public CommentResponse addComment(Long postId, CommentRequest request, String email) {
+        UserModel me = requireUser(email);
+        DealPost post = findOthersVisible(postId, me);
+        Instant now = Instant.now(clock);
+        if (comments.countByAuthorIdAndCreatedAtAfter(me.getId(), now.minus(Duration.ofMinutes(1))) >= MAX_COMMENTS_PER_MINUTE) {
+            throw ApiException.tooManyRequests("You're replying very fast. Please wait a minute.");
+        }
+        Long parentId = request.parentId();
+        if (parentId != null) {
+            DealComment parent = comments.findById(parentId)
+                    .filter(x -> x.getPostId().equals(post.getId()) && x.getStatus() == DealStatus.VISIBLE)
+                    .orElseThrow(() -> ApiException.notFound("Reply not found"));
+            // One level deep: answering a reply joins that reply's thread.
+            parentId = parent.getParentId() != null ? parent.getParentId() : parent.getId();
+        }
+        DealComment c = new DealComment();
+        c.setPostId(post.getId());
+        c.setParentId(parentId);
+        c.setAuthorId(me.getId());
+        c.setBody(request.body().trim());
+        c.setCreatedAt(now);
+        comments.saveAndFlush(c);
+        ModerationAgent.Result r = moderator.review("reply", Map.of("deal_title", post.getTitle(), "reply", c.getBody()));
+        apply(c, r);
+        if (c.getStatus() == DealStatus.VISIBLE) {
+            posts.addToCommentCount(post.getId(), 1);
+        }
+        return toResponse(c, me, me);
+    }
+
+    public void deleteComment(Long commentId, String email) {
+        UserModel me = requireUser(email);
+        DealComment c = comments.findById(commentId).filter(x -> x.getAuthorId().equals(me.getId()))
+                .orElseThrow(() -> ApiException.notFound("Reply not found"));
+        removeComment(c);
+    }
+
+    public void reportComment(Long commentId, ReportRequest request, String email) {
+        UserModel me = requireUser(email);
+        DealComment c = findOthersVisibleComment(commentId, me);
+        if (c.getAuthorId().equals(me.getId())) {
+            throw ApiException.badRequest("You can't report your own reply.");
+        }
+        if (commentReports.existsByCommentIdAndReporterId(commentId, me.getId())) {
+            return;
+        }
+        DealCommentReport report = new DealCommentReport();
+        report.setCommentId(commentId);
+        report.setReporterId(me.getId());
+        report.setReason(request.reason());
+        report.setNote(blankToNull(request.note()));
+        report.setCreatedAt(Instant.now(clock));
+        commentReports.saveAndFlush(report);
+        if (commentReports.countByCommentId(commentId) >= reportHideThreshold) {
+            setStatus(c, DealStatus.UNDER_REVIEW);
+        }
+    }
+
+    public void blockCommentAuthor(Long commentId, String email) {
+        UserModel me = requireUser(email);
+        DealComment c = comments.findById(commentId).orElseThrow(() -> ApiException.notFound("Reply not found"));
+        block(me, c.getAuthorId());
+    }
+
+    // ---------------------------------------------------------------- reports and blocks
+
+    /**
+     * Flags a post for review. Reporting twice counts once. When {@code reportHideThreshold} different people have
+     * reported it, the post leaves every feed until a reviewer restores it (the author still sees it).
+     */
+    public void report(Long id, ReportRequest request, String email) {
+        UserModel me = requireUser(email);
+        DealPost post = findOthersVisible(id, me);
+        if (post.getAuthorId().equals(me.getId())) {
+            throw ApiException.badRequest("You can't report your own deal.");
+        }
+        if (reports.existsByPostIdAndReporterId(id, me.getId())) {
+            return;
+        }
+        DealReport report = new DealReport();
+        report.setPostId(id);
+        report.setReporterId(me.getId());
+        report.setReason(request.reason());
+        report.setNote(blankToNull(request.note()));
+        report.setCreatedAt(Instant.now(clock));
+        reports.saveAndFlush(report);
+        if (reports.countByPostId(id) >= reportHideThreshold) {
+            post.setStatus(DealStatus.UNDER_REVIEW);
+            posts.saveAndFlush(post);
+        }
+    }
+
+    /** Hides every post and reply by this post's author from the caller. The author isn't told. */
+    public void blockAuthor(Long postId, String email) {
+        UserModel me = requireUser(email);
+        DealPost post = posts.findById(postId).orElseThrow(() -> ApiException.notFound("Deal not found"));
+        block(me, post.getAuthorId());
+    }
+
+    private void block(UserModel me, Long authorId) {
+        if (authorId.equals(me.getId())) {
+            throw ApiException.badRequest("You can't block yourself.");
+        }
+        if (blocks.existsByBlockerIdAndBlockedId(me.getId(), authorId)) {
+            return;
+        }
+        UserBlock block = new UserBlock();
+        block.setBlockerId(me.getId());
+        block.setBlockedId(authorId);
+        block.setCreatedAt(Instant.now(clock));
+        blocks.saveAndFlush(block);
+    }
+
+    @Transactional(readOnly = true)
+    public List<BlockedUserResponse> blocked(String email) {
+        UserModel me = requireUser(email);
+        List<UserBlock> mine = blocks.findByBlockerIdOrderByCreatedAtDesc(me.getId());
+        Map<Long, UserModel> people = authors(mine.stream().map(UserBlock::getBlockedId).collect(Collectors.toSet()));
+        return mine.stream()
+                .map(b -> new BlockedUserResponse(b.getId(), firstName(people.get(b.getBlockedId())), b.getCreatedAt()))
+                .toList();
+    }
+
+    public void unblock(Long blockId, String email) {
+        UserModel me = requireUser(email);
+        UserBlock block = blocks.findByIdAndBlockerId(blockId, me.getId())
+                .orElseThrow(() -> ApiException.notFound("Block not found"));
+        blocks.delete(block);
+    }
+
+    // ---------------------------------------------------------------- account deletion
+
+    /** Called when an account is deleted: removes everything they put in the community and takes their votes back. */
+    public void deleteAllForUser(Long userId) {
+        for (DealVote v : votes.findByUserId(userId)) {
+            posts.addToScore(v.getPostId(), -v.getValue());
+        }
+        votes.deleteByUserId(userId);
+        saves.deleteByUserId(userId);
+        reports.deleteByReporterId(userId);
+        commentReports.deleteByReporterId(userId);
+        blocks.deleteAllInvolving(userId);
+        for (DealComment c : comments.findByAuthorId(userId)) {
+            removeComment(c);
+        }
+        List<Long> own = posts.findIdsByAuthorId(userId);
+        if (!own.isEmpty()) {
+            removePosts(own);
+        }
+    }
+
+    // ---------------------------------------------------------------- shared with ReviewService
+
+    /** Applies a decision to a reply and keeps the post's reply count in step with what people can see. */
+    void setStatus(DealComment c, DealStatus status) {
+        boolean wasVisible = c.getStatus() == DealStatus.VISIBLE;
+        c.setStatus(status);
+        comments.saveAndFlush(c);
+        boolean nowVisible = status == DealStatus.VISIBLE;
+        if (wasVisible != nowVisible) {
+            posts.addToCommentCount(c.getPostId(), nowVisible ? 1 : -1);
+        }
+    }
+
+    static String firstName(UserModel user) {
+        if (user == null || user.getName() == null || user.getName().isBlank() || user.getName().contains("@")) {
+            return "Ledgerly user";
+        }
+        return user.getName().trim().split("\\s+")[0];
+    }
+
+    Map<Long, UserModel> authors(Set<Long> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return users.findAllById(ids).stream().collect(Collectors.toMap(UserModel::getId, Function.identity()));
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private void moderate(DealPost post) {
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("title", post.getTitle());
+        fields.put("details", post.getBody() == null ? "" : post.getBody());
+        fields.put("store", post.getStore());
+        fields.put("link", post.getUrl() == null ? "" : post.getUrl());
+        fields.put("video_link", post.getVideoUrl() == null ? "" : post.getVideoUrl());
+        ModerationAgent.Result r = moderator.review("deal post", fields);
+        if (r.fromModel()) {
+            record(ModerationDecision.TargetType.POST, post.getId(), r);
+        }
+        post.setStatus(statusFor(r.verdict()));
+        posts.saveAndFlush(post);
+    }
+
+    private void apply(DealComment c, ModerationAgent.Result r) {
+        if (r.fromModel()) {
+            record(ModerationDecision.TargetType.COMMENT, c.getId(), r);
+        }
+        c.setStatus(statusFor(r.verdict()));
+        comments.saveAndFlush(c);
+    }
+
+    private void record(ModerationDecision.TargetType type, Long id, ModerationAgent.Result r) {
+        ModerationDecision d = new ModerationDecision();
+        d.setTargetType(type);
+        d.setTargetId(id);
+        d.setVerdict(r.verdict());
+        d.setRule(r.rule());
+        d.setReason(r.reason());
+        d.setCreatedAt(Instant.now(clock));
+        decisions.save(d);
+    }
+
+    private static DealStatus statusFor(ModerationVerdict v) {
+        return switch (v) {
+            case ALLOW -> DealStatus.VISIBLE;
+            case HOLD -> DealStatus.UNDER_REVIEW;
+            case REMOVE -> DealStatus.REMOVED;
+        };
+    }
+
+    private void removeComment(DealComment c) {
+        // Answers to a removed reply move up to the top level rather than vanish.
+        for (DealComment child : comments.findByParentId(c.getId())) {
+            child.setParentId(null);
+            comments.save(child);
+        }
+        if (c.getStatus() == DealStatus.VISIBLE) {
+            posts.addToCommentCount(c.getPostId(), -1);
+        }
+        commentReports.deleteByCommentIdIn(List.of(c.getId()));
+        decisions.deleteTargets(ModerationDecision.TargetType.COMMENT, List.of(c.getId()));
+        comments.delete(c);
+        comments.flush();
+    }
+
+    private void removePosts(List<Long> ids) {
+        List<Long> commentIds = comments.findIdsByPostIdIn(ids);
+        if (!commentIds.isEmpty()) {
+            commentReports.deleteByCommentIdIn(commentIds);
+            decisions.deleteTargets(ModerationDecision.TargetType.COMMENT, commentIds);
+        }
+        comments.deleteByPostIdIn(ids);
+        votes.deleteByPostIdIn(ids);
+        saves.deleteByPostIdIn(ids);
+        reports.deleteByPostIdIn(ids);
+        images.deleteByPostIdIn(ids);
+        decisions.deleteTargets(ModerationDecision.TargetType.POST, ids);
+        posts.deleteAllByIdInBatch(ids);
+    }
+
+    private void apply(DealPost post, DealPostRequest r) {
+        post.setTitle(clean(r.title()));
+        post.setBody(blankToNull(r.body()));
+        post.setCategory(validCategory(r.category()));
+        post.setStore(clean(r.store()));
+        String url = blankToNull(r.url());
+        if (url != null) {
+            url = validUrl(url);
+        } else if (r.channel() == DealChannel.ONLINE) {
+            throw ApiException.badRequest("Online deals need a link.");
+        }
+        post.setUrl(url);
+        String video = blankToNull(r.videoUrl());
+        post.setVideoUrl(video == null ? null : VideoLinks.validate(video));
+        post.setPrice(r.price() == null ? null : r.price().setScale(2, RoundingMode.HALF_UP));
+        post.setChannel(r.channel());
+        post.setCity(blankToNull(r.city()));
+        if (r.expiresOn() != null && r.expiresOn().isBefore(liveSince())) {
+            throw ApiException.badRequest("That deal has already ended.");
+        }
+        post.setExpiresOn(r.expiresOn());
+    }
+
+    /** Only http(s) links with a host: no javascript:, data: or relative links reach other people's screens. */
+    static String validUrl(String raw) {
+        try {
+            URI uri = new URI(raw);
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+            if (!Set.of("http", "https").contains(scheme) || uri.getHost() == null || uri.getHost().isBlank()) {
+                throw ApiException.badRequest("Link must start with http:// or https://");
+            }
+            return uri.toString();
+        } catch (URISyntaxException e) {
+            throw ApiException.badRequest("Link isn't a valid web address.");
+        }
+    }
+
+    private static String validCategory(String raw) {
+        return ExpenseServiceImplement.formatAndValidateCategory(raw);
+    }
+
+    private static Sort sortFor(String sort) {
+        if (sort == null || sort.isBlank() || sort.equalsIgnoreCase("new")) {
+            return NEWEST;
+        }
+        if (sort.equalsIgnoreCase("top")) {
+            return TOP;
+        }
+        throw ApiException.badRequest("sort must be new or top.");
+    }
+
+    /** A day of slack so a deal ending "today" stays up for people behind UTC. */
+    private LocalDate liveSince() {
+        return LocalDate.now(clock).minusDays(1);
+    }
+
+    private List<Long> hiddenFor(UserModel me) {
+        List<Long> hidden = new ArrayList<>(blocks.findBlockedIds(me.getId()));
+        hidden.add(NO_USER);
+        return hidden;
+    }
+
+    /** Visible posts by people you haven't blocked, plus your own whatever their status. */
+    private DealPost findReadable(Long id, UserModel me) {
+        return posts.findById(id)
+                .filter(p -> p.getAuthorId().equals(me.getId())
+                        || (p.getStatus() == DealStatus.VISIBLE && !blocks.existsByBlockerIdAndBlockedId(me.getId(), p.getAuthorId())))
+                .orElseThrow(() -> ApiException.notFound("Deal not found"));
+    }
+
+    /** A post you can act on (vote, reply, report): visible, and not by someone you blocked. */
+    private DealPost findOthersVisible(Long id, UserModel me) {
+        return posts.findById(id)
+                .filter(p -> p.getStatus() == DealStatus.VISIBLE)
+                .filter(p -> p.getAuthorId().equals(me.getId())
+                        || !blocks.existsByBlockerIdAndBlockedId(me.getId(), p.getAuthorId()))
+                .orElseThrow(() -> ApiException.notFound("Deal not found"));
+    }
+
+    private DealComment findOthersVisibleComment(Long id, UserModel me) {
+        DealComment c = comments.findById(id)
+                .filter(x -> x.getStatus() == DealStatus.VISIBLE)
+                .filter(x -> x.getAuthorId().equals(me.getId())
+                        || !blocks.existsByBlockerIdAndBlockedId(me.getId(), x.getAuthorId()))
+                .orElseThrow(() -> ApiException.notFound("Reply not found"));
+        findOthersVisible(c.getPostId(), me);
+        return c;
+    }
+
+    /** Someone else's post reads as not found, so ids can't be probed. */
+    private DealPost findOwned(Long id, UserModel me) {
+        return posts.findById(id)
+                .filter(p -> p.getAuthorId().equals(me.getId()))
+                .orElseThrow(() -> ApiException.notFound("Deal not found"));
+    }
+
+    private List<DealPostResponse> toResponses(List<DealPost> page, UserModel me) {
+        if (page.isEmpty()) {
+            return List.of();
+        }
+        List<Long> ids = page.stream().map(DealPost::getId).toList();
+        Map<Long, Integer> myVotes = votes.findByUserIdAndPostIdIn(me.getId(), ids).stream()
+                .collect(Collectors.toMap(DealVote::getPostId, DealVote::getValue));
+        Map<Long, UserModel> authors = authors(page.stream().map(DealPost::getAuthorId).collect(Collectors.toSet()));
+        Set<Long> mySaves = Set.copyOf(saves.findSavedAmong(me.getId(), ids));
+        return page.stream().map(p -> new DealPostResponse(p.getId(), p.getTitle(), p.getBody(), p.getCategory(),
+                p.getStore(), p.getUrl(), p.getPrice(), p.getChannel(), p.getCity(), p.getExpiresOn(),
+                p.getVideoUrl(), p.isHasImage(), p.getStatus(),
+                p.getScore(), p.getCommentCount(), firstName(authors.get(p.getAuthorId())), mySaves.contains(p.getId()),
+                p.getAuthorId().equals(me.getId()), myVotes.getOrDefault(p.getId(), 0),
+                p.getCreatedAt(), p.getUpdatedAt())).toList();
+    }
+
+    private static CommentResponse toResponse(DealComment c, UserModel author, UserModel me) {
+        return new CommentResponse(c.getId(), c.getPostId(), c.getParentId(), c.getBody(), c.getStatus(), firstName(author),
+                c.getAuthorId().equals(me.getId()), c.getCreatedAt());
+    }
+
+    private static String clean(String s) {
+        return s == null ? null : s.trim();
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
+    }
+
+    UserModel requireUser(String email) {
+        return users.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> ApiException.unauthorized("User no longer exists"));
+    }
+}

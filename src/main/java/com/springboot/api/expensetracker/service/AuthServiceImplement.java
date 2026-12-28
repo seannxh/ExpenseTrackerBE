@@ -1,6 +1,7 @@
 package com.springboot.api.expensetracker.service;
 
 import com.springboot.api.expensetracker.bank.BankService;
+import com.springboot.api.expensetracker.community.DealService;
 import com.springboot.api.expensetracker.repository.BudgetRepository;
 import com.springboot.api.expensetracker.dto.StrongPassword;
 import com.springboot.api.expensetracker.dto.UserProfile;
@@ -45,6 +46,7 @@ public class AuthServiceImplement implements AuthService {
     private final ExpenseRepository expenseRepository;
     private final BudgetRepository budgetRepository;
     private final BankService bankService;
+    private final DealService dealService;
 
     private final int maxFailedLogins;
     private final Duration lockoutDuration;
@@ -60,6 +62,7 @@ public class AuthServiceImplement implements AuthService {
                                 ExpenseRepository expenseRepository,
                                 BudgetRepository budgetRepository,
                                 BankService bankService,
+                                DealService dealService,
                                 @Value("${app.security.max-failed-logins:5}") int maxFailedLogins,
                                 @Value("${app.security.lockout-minutes:15}") long lockoutMinutes) {
         this.userRepository = userRepository;
@@ -70,6 +73,7 @@ public class AuthServiceImplement implements AuthService {
         this.expenseRepository = expenseRepository;
         this.budgetRepository = budgetRepository;
         this.bankService = bankService;
+        this.dealService = dealService;
         this.maxFailedLogins = maxFailedLogins;
         this.lockoutDuration = Duration.ofMinutes(lockoutMinutes);
         this.dummyHash = passwordEncoder.encode("not-a-real-password");
@@ -267,6 +271,7 @@ public class AuthServiceImplement implements AuthService {
         UserModel user = requireUser(email);
         expenseRepository.deleteByUser(user);
         budgetRepository.deleteByUserId(user.getId());
+        dealService.deleteAllForUser(user.getId());
         bankService.disconnectAll(user.getId());
         refreshTokenRepository.deleteByUserId(user.getId());
         resetTokenRepository.deleteByUserId(user.getId());

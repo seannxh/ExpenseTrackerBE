@@ -38,6 +38,7 @@ public class SecurityConfig {
     private final int authLimit;
     private final int resetLimit;
     private final int chatLimit;
+    private final int dealsLimit;
     private final int trustedPublicProxies;
     private final UserRepository userRepository;
     private final JdbcTemplate jdbc;
@@ -51,6 +52,7 @@ public class SecurityConfig {
                           @Value("${app.security.rate-limit.auth-per-minute:10}") int authLimit,
                           @Value("${app.security.rate-limit.reset-per-minute:5}") int resetLimit,
                           @Value("${app.security.rate-limit.chat-per-minute:20}") int chatLimit,
+                          @Value("${app.security.rate-limit.deals-per-minute:5}") int dealsLimit,
                           @Value("${app.security.trusted-public-proxies:0}") int trustedPublicProxies,
                           UserRepository userRepository,
                           JdbcTemplate jdbc,
@@ -63,6 +65,7 @@ public class SecurityConfig {
         this.authLimit = authLimit;
         this.resetLimit = resetLimit;
         this.chatLimit = chatLimit;
+        this.dealsLimit = dealsLimit;
         this.trustedPublicProxies = trustedPublicProxies;
         this.userRepository = userRepository;
         this.jdbc = jdbc;
@@ -138,7 +141,8 @@ public class SecurityConfig {
                 "/api/chat", perMinute(chatLimit),
                 "/api/receipts/scan", perMinute(chatLimit),
                 "/api/bank/sync", perMinute(chatLimit),
-                "/api/bank/link-token", perMinute(chatLimit));
+                "/api/bank/link-token", perMinute(chatLimit),
+                "/api/deals", perMinute(dealsLimit));
     }
 
     /** Counted in the database by default, so the limit holds across servers. "memory" counts per server. */
