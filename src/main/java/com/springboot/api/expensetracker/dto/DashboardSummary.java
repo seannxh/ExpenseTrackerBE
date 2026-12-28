@@ -11,7 +11,9 @@ public record DashboardSummary(
         double averagePerExpense,
         List<CategoryTotal> byCategory,
         List<MonthlyTotal> monthly,
-        PreviousPeriod previousPeriod) {
+        PreviousPeriod previousPeriod,
+        /** Money received in the range. Never part of totalSpent. */
+        double totalIncome) {
 
     public record CategoryTotal(String category, double total, double percentage) {
     }

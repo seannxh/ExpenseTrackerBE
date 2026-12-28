@@ -31,7 +31,7 @@ public record ExpenseRequest(
         @JsonDeserialize(using = LenientLocalDateDeserializer.class)
         LocalDate date,
 
-        /** EXPENSE or REFUND. Left out, it is an expense, so older clients keep working. */
+        /** EXPENSE, REFUND or INCOME. Left out on a new row, it is an expense, so older clients keep working. */
         EntryKind kind) {
 
     public ExpenseRequest(String title, Double amount, String category, LocalDate date) {
