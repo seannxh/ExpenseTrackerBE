@@ -59,6 +59,33 @@ public interface DealPostRepository extends JpaRepository<DealPost, Long> {
                                   @Param("hasCursor") boolean hasCursor, @Param("time") Instant time,
                                   @Param("id") Long id, Pageable limit);
 
+    /**
+     * Live posts by people {@code userId} follows, minus anyone hidden from them. {@code hiddenAuthors} must not be
+     * empty (pass a placeholder id).
+     */
+    @Query("select p from DealPost p where p.status = :status "
+            + "and (p.expiresOn is null or p.expiresOn >= :today) "
+            + "and p.authorId in (select f.followedId from Follow f where f.followerId = :userId) "
+            + "and p.authorId not in :hiddenAuthors")
+    Page<DealPost> findLiveFromFollowed(@Param("userId") Long userId, @Param("status") DealStatus status,
+                                        @Param("today") LocalDate today,
+                                        @Param("hiddenAuthors") Collection<Long> hiddenAuthors, Pageable pageable);
+
+    long countByAuthorIdAndStatus(Long authorId, DealStatus status);
+
+    /** Like {@link #findLiveFromFollowed}, keyset paging on (createdAt, id) after the cursor. */
+    @Query("select p from DealPost p where p.status = :status "
+            + "and (p.expiresOn is null or p.expiresOn >= :today) "
+            + "and p.authorId in (select f.followedId from Follow f where f.followerId = :userId) "
+            + "and p.authorId not in :hiddenAuthors "
+            + "and (:hasCursor = false or p.createdAt < :time or (p.createdAt = :time and p.id < :id)) "
+            + "order by p.createdAt desc, p.id desc")
+    List<DealPost> findLiveFromFollowedAfter(@Param("userId") Long userId, @Param("status") DealStatus status,
+                                             @Param("today") LocalDate today,
+                                             @Param("hiddenAuthors") Collection<Long> hiddenAuthors,
+                                             @Param("hasCursor") boolean hasCursor, @Param("time") Instant time,
+                                             @Param("id") Long id, Pageable limit);
+
     /** Your saved deals, newest save first, that you can still see. */
     @Query(value = "select p from DealPost p, DealSave s where s.postId = p.id and s.userId = :userId "
             + "and (p.status = :status or p.authorId = :userId) and p.authorId not in :hiddenAuthors order by s.createdAt desc, s.id desc",

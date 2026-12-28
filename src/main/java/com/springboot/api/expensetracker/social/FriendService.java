@@ -34,6 +34,7 @@ public class FriendService {
 
     private final FriendRequestRepository requests;
     private final FriendshipRepository friendships;
+    private final FollowRepository follows;
     private final ConversationRepository conversations;
     private final DirectMessageRepository messages;
     private final UserBlockRepository blocks;
@@ -42,12 +43,13 @@ public class FriendService {
     private final UserRepository users;
     private final Clock clock = Clock.systemUTC();
 
-    public FriendService(FriendRequestRepository requests, FriendshipRepository friendships,
+    public FriendService(FriendRequestRepository requests, FriendshipRepository friendships, FollowRepository follows,
                          ConversationRepository conversations, DirectMessageRepository messages,
                          UserBlockRepository blocks, UserProfileRepository profileRows, ProfileService profiles,
                          UserRepository users) {
         this.requests = requests;
         this.friendships = friendships;
+        this.follows = follows;
         this.conversations = conversations;
         this.messages = messages;
         this.blocks = blocks;
@@ -219,7 +221,7 @@ public class FriendService {
     }
 
     /**
-     * Ends the friendship and drops requests between two people. Also called when someone is blocked from a deal
+     * Ends the friendship, drops requests and removes follows both ways between two people. Also called when someone is blocked from a deal
      * post, so blocking works the same wherever it starts.
      */
     public void cutTies(Long a, Long b) {
@@ -227,6 +229,7 @@ public class FriendService {
         long high = Math.max(a, b);
         friendships.deletePair(low, high);
         requests.deleteBetween(a, b);
+        follows.deleteBetween(a, b);
         conversations.findByLowUserIdAndHighUserId(low, high).ifPresent(c -> {
             long last = messages.maxId(c.getId());
             conversations.markLowRead(c.getId(), low, last);
@@ -279,7 +282,7 @@ public class FriendService {
                 .orElseThrow(() -> ApiException.notFound("Request not found"));
     }
 
-    private PersonResponse describe(Long meId, UserProfile them) {
+    PersonResponse describe(Long meId, UserProfile them) {
         Long other = them.getUserId();
         if (other.equals(meId)) {
             return new PersonResponse(them.getUsername(), Relationship.SELF, null, null);

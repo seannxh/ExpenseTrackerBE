@@ -39,6 +39,15 @@ public class DealController {
         return deals.feed(sort, category, video, page, size, cursor, authentication.getName());
     }
 
+    /** Deals from people you follow. */
+    @GetMapping("/following")
+    public DealFeedPage following(@RequestParam(required = false) Integer page,
+                                  @RequestParam(required = false) Integer size,
+                                  @RequestParam(required = false) String cursor,
+                                  Authentication authentication) {
+        return deals.following(page, size, cursor, authentication.getName());
+    }
+
     @GetMapping("/saved")
     public DealFeedPage saved(@RequestParam(required = false) Integer page,
                                                 @RequestParam(required = false) Integer size,

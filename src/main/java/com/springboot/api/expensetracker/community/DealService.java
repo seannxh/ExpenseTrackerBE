@@ -113,6 +113,39 @@ public class DealService {
     }
 
     /**
+     * Live deals from people you follow, newest first. Pages by number, or by {@code cursor} (the last page's
+     * {@code nextCursor}) like the main feed.
+     */
+    @Transactional(readOnly = true)
+    public DealFeedPage following(Integer page, Integer size, String cursor, String email) {
+        UserModel me = requireUser(email);
+        int p = page == null ? 0 : page;
+        int s = pageSize(p, size);
+        List<Long> hidden = hiddenFor(me);
+        if (cursor == null) {
+            Page<DealPost> found = posts.findLiveFromFollowed(me.getId(), DealStatus.VISIBLE, liveSince(), hidden,
+                    PageRequest.of(p, s, NEWEST));
+            List<DealPost> rows = found.getContent();
+            String next = found.isLast() || rows.isEmpty() ? null : postCursor(FeedCursor.NEW, rows.get(rows.size() - 1));
+            return new DealFeedPage(toResponses(rows, me), next, found.getNumber(), found.getSize(),
+                    found.getTotalElements(), found.getTotalPages(), found.isFirst(), found.isLast());
+        }
+        FeedCursor after = FeedCursor.decode(cursor, FeedCursor.NEW);
+        boolean has = after != null;
+        List<DealPost> rows = posts.findLiveFromFollowedAfter(me.getId(), DealStatus.VISIBLE, liveSince(), hidden, has,
+                has ? after.time() : Instant.EPOCH, has ? after.id() : 0L, PageRequest.of(0, s + 1));
+        boolean more = rows.size() > s;
+        if (more) {
+            rows = rows.subList(0, s);
+        }
+        long total = posts.findLiveFromFollowed(me.getId(), DealStatus.VISIBLE, liveSince(), hidden,
+                PageRequest.of(0, 1)).getTotalElements();
+        String next = more ? postCursor(FeedCursor.NEW, rows.get(rows.size() - 1)) : null;
+        return new DealFeedPage(toResponses(rows, me), next, 0, s, total, (int) Math.ceil(total / (double) s),
+                !has, !more);
+    }
+
+    /**
      * With {@code cursor} (the last page's {@code nextCursor}), pages by position instead of page number, so posts
      * that arrive while someone scrolls don't shift the next page. Every page carries a {@code nextCursor}, so the app
      * can switch to cursors after any page.
