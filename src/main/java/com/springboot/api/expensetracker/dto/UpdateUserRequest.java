@@ -32,6 +32,9 @@ public class UpdateUserRequest {
     @JsonIgnore
     private boolean monthlyTakeHomeProvided;
 
+    // Optional. Absent leaves it as it is.
+    private Boolean subscriptionAlerts;
+
     // Jackson only calls this when the key is present, so explicit null can be told apart from absent.
     public void setMonthlyTakeHome(BigDecimal value) {
         this.monthlyTakeHome = value;
