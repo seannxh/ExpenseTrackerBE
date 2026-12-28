@@ -65,7 +65,7 @@ public class AuthUserController {
     public Map<String, String> changePassword(@Valid @RequestBody AuthRequests.ChangePassword body,
                                               Authentication auth) {
         authService.changePassword(auth.getName(), body.currentPassword(), body.newPassword());
-        return Map.of("message", "Password changed. Other sessions have been signed out.");
+        return Map.of("message", "Password changed. Please sign in again with your new password.");
     }
 
     @PostMapping("/forgot-password")

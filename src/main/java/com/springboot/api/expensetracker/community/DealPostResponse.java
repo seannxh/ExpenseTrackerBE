@@ -10,9 +10,12 @@ import java.time.LocalDate;
  *
  * @param mine   true when the caller wrote it (the app shows Edit and Delete)
  * @param myVote the caller's vote: 1, -1 or 0
+ * @param hasImage true when {@code GET /api/deals/{id}/image} has a photo
  */
 public record DealPostResponse(Long id, String title, String body, String category, String store, String url,
                                BigDecimal price, DealChannel channel, String city, LocalDate expiresOn,
+                               String videoUrl, boolean hasImage,
                                DealStatus status, int score, int commentCount, String authorUsername,
+                               boolean saved,
                                boolean mine, int myVote, Instant createdAt, Instant updatedAt) {
 }

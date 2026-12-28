@@ -50,6 +50,14 @@ public class DealPost {
     @Column(nullable = false, length = 20)
     private DealChannel channel;
 
+    /** Optional YouTube, TikTok or Instagram link, shown as an embed. See {@link VideoLinks}. */
+    @Column(length = DealPostRequest.MAX_URL)
+    private String videoUrl;
+
+    /** True when a photo is stored in {@code deal_images}. Kept here so the feed needs no extra query. */
+    @Column(nullable = false)
+    private boolean hasImage;
+
     @Column(length = DealPostRequest.MAX_CITY)
     private String city;
 

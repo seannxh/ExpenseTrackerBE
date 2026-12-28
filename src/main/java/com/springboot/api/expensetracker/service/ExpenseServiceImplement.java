@@ -37,6 +37,10 @@ public class ExpenseServiceImplement implements ExpenseService {
             "Subscriptions", "Travel", "Gym", "Pets", "Gifts", "Charity", "Taxes", "Home Maintenance",
             "Car Maintenance", "Education", "Investments", "Emergency Fund");
 
+    /** Where money received came from. Kept apart from spending categories so budgets never mix the two. */
+    public static final Set<String> INCOME_CATEGORIES = Set.of(
+            "Paycheck", "Side Income", "Interest", "Gift Received", "Other Income");
+
     private final ExpenseRepository expenseRepository;
     private final UserRepository userRepository;
 
@@ -177,7 +181,8 @@ public class ExpenseServiceImplement implements ExpenseService {
 
         return new DashboardSummary(start, end, total, count, count == 0 ? 0 : round(total / count),
                 byCategory, monthlyTotals(user, start, end),
-                new DashboardSummary.PreviousPeriod(prevStart, prevEnd, prevTotal, change, changePercent));
+                new DashboardSummary.PreviousPeriod(prevStart, prevEnd, prevTotal, change, changePercent),
+                round(expenseRepository.sumIncome(user, start, end)));
     }
 
     @Override
@@ -189,8 +194,8 @@ public class ExpenseServiceImplement implements ExpenseService {
             csv.append(r.date()).append(',')
                     .append(csvCell(r.title())).append(',')
                     .append(csvCell(r.category())).append(',')
-                    // Refunds are written as negative amounts, the way bank statements show money coming back.
-                    .append(r.amount() == null ? "" : BigDecimal.valueOf(r.kind() == EntryKind.REFUND ? -r.amount() : r.amount())
+                    // Money in (refunds, income) is written as negative amounts, the way bank statements show it.
+                    .append(r.amount() == null ? "" : BigDecimal.valueOf(r.kind().isMoneyIn() ? -r.amount() : r.amount())
                             .setScale(2, RoundingMode.HALF_UP))
                     .append("\r\n");
         }
@@ -263,10 +268,12 @@ public class ExpenseServiceImplement implements ExpenseService {
         expense.setTitle(request.title().trim());
         expense.setAmount(round(request.amount()));
         expense.setDate(request.date());
-        expense.setCategory(formatAndValidateCategory(request.category()));
         if (request.kind() != null) { // an edit that leaves the kind out keeps it
             expense.setKind(request.kind());
         }
+        expense.setCategory(expense.getKind() == EntryKind.INCOME
+                ? formatAndValidateIncomeCategory(request.category())
+                : formatAndValidateCategory(request.category()));
     }
 
     /**
@@ -274,6 +281,23 @@ public class ExpenseServiceImplement implements ExpenseService {
      * Public and static so the AI agent can validate a drafted expense with the exact same rules.
      */
     public static String formatAndValidateCategory(String raw) {
+        String formatted = titleCase(raw);
+        if (!ALLOWED_CATEGORIES.contains(formatted)) {
+            throw ApiException.badRequest("Invalid category: " + formatted);
+        }
+        return formatted;
+    }
+
+    /** Same clean-up as spending categories, checked against where income can come from. */
+    public static String formatAndValidateIncomeCategory(String raw) {
+        String formatted = titleCase(raw);
+        if (!INCOME_CATEGORIES.contains(formatted)) {
+            throw ApiException.badRequest("Invalid income source: " + formatted);
+        }
+        return formatted;
+    }
+
+    private static String titleCase(String raw) {
         if (raw == null || raw.trim().isEmpty()) {
             throw ApiException.badRequest("Category cannot be empty.");
         }
@@ -284,11 +308,7 @@ public class ExpenseServiceImplement implements ExpenseService {
             }
             sb.append(Character.toUpperCase(w.charAt(0))).append(w.substring(1));
         }
-        String formatted = sb.toString();
-        if (!ALLOWED_CATEGORIES.contains(formatted)) {
-            throw ApiException.badRequest("Invalid category: " + formatted);
-        }
-        return formatted;
+        return sb.toString();
     }
 
     private ExpenseModel findOwned(Long id, UserModel user) {

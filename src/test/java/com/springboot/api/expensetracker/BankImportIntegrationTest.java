@@ -86,7 +86,7 @@ class BankImportIntegrationTest {
     }
 
     @Test
-    void onlySettledSpendingIsImported_acrossPages() throws Exception {
+    void onlySettledSpendingAndPayAreImported_acrossPages() throws Exception {
         connect("ins_1").andExpect(status().isOk());
         assertFalse(connections.findAll().stream().anyMatch(c -> c.getEncryptedAccessToken().contains(access)));
         when(plaid.sync(access, null)).thenReturn(page(List.of(
@@ -99,17 +99,23 @@ class BankImportIntegrationTest {
                 t("5", "2026-12-04", "100", "To savings", "TRANSFER_OUT", ""),
                 t("6", "2026-12-05", "12", "Mystery Shop", "", "")), List.of(), List.of(), "c2", false));
 
-        sync().andExpect(jsonPath("$.added.length()").value(2))
+        sync().andExpect(jsonPath("$.added.length()").value(3))
                 .andExpect(jsonPath("$.added[0].category").value("Groceries"))
-                .andExpect(jsonPath("$.added[1].category").value("Other"));
+                .andExpect(jsonPath("$.added[1].kind").value("INCOME"))
+                .andExpect(jsonPath("$.added[1].category").value("Paycheck"))
+                .andExpect(jsonPath("$.added[1].amount").value(2000.0))
+                .andExpect(jsonPath("$.added[2].category").value("Other"));
 
         when(plaid.sync(access, "c2")).thenReturn(page(List.of(), List.of(), List.of(), "c2", false));
         sync().andExpect(jsonPath("$.added.length()").value(0));
-        expenses().andExpect(jsonPath("$.length()").value(2));
+        expenses().andExpect(jsonPath("$.length()").value(3));
+        call(get("/api/expenses/dashboard?startDate=2026-12-01&endDate=2026-12-31"))
+                .andExpect(jsonPath("$.totalSpent").value(66.18))
+                .andExpect(jsonPath("$.totalIncome").value(2000.0));
     }
 
     @Test
-    void storeRefundsArriveAsRefunds_butPaychecksAndTransfersStayOut() throws Exception {
+    void storeRefundsArriveAsRefunds_payAsIncome_andTransfersStayOut() throws Exception {
         connect("ins_1");
         when(plaid.sync(access, null)).thenReturn(page(List.of(
                 t("1", "2026-12-01", "80", "Target", "GENERAL_MERCHANDISE", ""),
@@ -117,12 +123,14 @@ class BankImportIntegrationTest {
                 t("3", "2026-12-06", "-1500", "Payroll", "INCOME", "INCOME_WAGES"),
                 t("4", "2026-12-07", "-50", "From savings", "TRANSFER_IN", "")), List.of(), List.of(), "c1", false));
 
-        sync().andExpect(jsonPath("$.added.length()").value(2))
+        sync().andExpect(jsonPath("$.added.length()").value(3))
                 .andExpect(jsonPath("$.added[0].kind").value("EXPENSE"))
                 .andExpect(jsonPath("$.added[1].kind").value("REFUND"))
-                .andExpect(jsonPath("$.added[1].amount").value(80.0));
+                .andExpect(jsonPath("$.added[1].amount").value(80.0))
+                .andExpect(jsonPath("$.added[2].kind").value("INCOME"));
         call(get("/api/expenses/dashboard?startDate=2026-12-01&endDate=2026-12-31"))
-                .andExpect(jsonPath("$.totalSpent").value(0.0));
+                .andExpect(jsonPath("$.totalSpent").value(0.0))
+                .andExpect(jsonPath("$.totalIncome").value(1500.0));
     }
 
     @Test

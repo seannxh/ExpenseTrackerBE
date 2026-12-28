@@ -20,15 +20,30 @@ public interface DealPostRepository extends JpaRepository<DealPost, Long> {
     @Query("select p from DealPost p where p.status = :status "
             + "and (:category is null or p.category = :category) "
             + "and (p.expiresOn is null or p.expiresOn >= :today) "
-            + "and p.authorId not in :hiddenAuthors")
+            + "and p.authorId not in :hiddenAuthors "
+            + "and (:videoOnly = false or p.videoUrl is not null)")
     Page<DealPost> findLive(@Param("status") DealStatus status, @Param("category") String category,
                             @Param("today") LocalDate today, @Param("hiddenAuthors") Collection<Long> hiddenAuthors,
-                            Pageable pageable);
+                            @Param("videoOnly") boolean videoOnly, Pageable pageable);
+
+    /** Your saved deals, newest save first, that you can still see. */
+    @Query(value = "select p from DealPost p, DealSave s where s.postId = p.id and s.userId = :userId "
+            + "and (p.status = :status or p.authorId = :userId) and p.authorId not in :hiddenAuthors order by s.createdAt desc, s.id desc",
+            countQuery = "select count(p) from DealPost p, DealSave s where s.postId = p.id and s.userId = :userId "
+            + "and (p.status = :status or p.authorId = :userId) and p.authorId not in :hiddenAuthors")
+    Page<DealPost> findSaved(@Param("userId") Long userId, @Param("status") DealStatus status,
+                             @Param("hiddenAuthors") Collection<Long> hiddenAuthors, Pageable pageable);
 
     /** Atomic so two people voting at once can't lose an update. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update DealPost p set p.score = p.score + :delta where p.id = :id")
     int addToScore(@Param("id") Long id, @Param("delta") int delta);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update DealPost p set p.commentCount = p.commentCount + :delta where p.id = :id")
+    int addToCommentCount(@Param("id") Long id, @Param("delta") int delta);
+
+    List<DealPost> findByStatusInOrderByCreatedAtDesc(Collection<DealStatus> statuses);
 
     @Query("select p.id from DealPost p where p.authorId = :authorId")
     List<Long> findIdsByAuthorId(@Param("authorId") Long authorId);

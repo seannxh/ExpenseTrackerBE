@@ -34,7 +34,7 @@ public class ExpenseModel {
 
     private String category;
 
-    /** Expense or refund. The column default fills in rows saved before refunds existed. */
+    /** Expense, refund or income. The column default fills in rows saved before refunds existed. */
     @Enumerated(EnumType.STRING)
     @Column(length = 20, nullable = false, columnDefinition = "varchar(20) default 'EXPENSE'")
     private EntryKind kind = EntryKind.EXPENSE;
