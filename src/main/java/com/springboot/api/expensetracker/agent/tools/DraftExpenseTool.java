@@ -3,9 +3,11 @@ package com.springboot.api.expensetracker.agent.tools;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.dto.ExpenseDraft;
+import com.springboot.api.expensetracker.model.Money;
 import com.springboot.api.expensetracker.service.ExpenseServiceImplement;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,7 +23,8 @@ public class DraftExpenseTool implements AgentTool {
 
     static final String NAME = "draft_expense";
     static final int MAX_TITLE_LENGTH = 255;
-    static final double MAX_AMOUNT = 1_000_000;
+    static final BigDecimal MAX_AMOUNT = BigDecimal.valueOf(1_000_000);
+    private static final BigDecimal MIN_AMOUNT = new BigDecimal("0.01");
 
     private final ObjectMapper objectMapper;
 
@@ -61,9 +64,9 @@ public class DraftExpenseTool implements AgentTool {
         if (amountNode == null || !amountNode.isNumber()) {
             throw new IllegalArgumentException("amount must be a number.");
         }
-        double amount = Math.round(amountNode.asDouble() * 100.0) / 100.0;
-        if (amount < 0.01 || amount > MAX_AMOUNT) {
-            throw new IllegalArgumentException("amount must be between 0.01 and " + (long) MAX_AMOUNT + ".");
+        BigDecimal amount = Money.of(amountNode.decimalValue());
+        if (amount.compareTo(MIN_AMOUNT) < 0 || amount.compareTo(MAX_AMOUNT) > 0) {
+            throw new IllegalArgumentException("amount must be between 0.01 and " + MAX_AMOUNT.toPlainString() + ".");
         }
 
         // Same validation the create endpoint applies, so a confirmed draft always saves cleanly.

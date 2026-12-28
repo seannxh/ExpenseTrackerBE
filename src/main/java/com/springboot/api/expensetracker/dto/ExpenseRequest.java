@@ -9,6 +9,7 @@ import javax.validation.constraints.DecimalMin;
 import javax.validation.constraints.NotBlank;
 import javax.validation.constraints.NotNull;
 import javax.validation.constraints.Size;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /** Create/update body. Unknown fields (id, user, ...) are ignored so clients cannot set ownership. */
@@ -21,7 +22,7 @@ public record ExpenseRequest(
         @NotNull(message = "Amount is required")
         @DecimalMin(value = "0.01", message = "Amount must be greater than zero")
         @DecimalMax(value = "1000000000", message = "Amount is too large")
-        Double amount,
+        BigDecimal amount,
 
         @NotBlank(message = "Category is required")
         @Size(max = 100, message = "Category is too long")
@@ -34,7 +35,7 @@ public record ExpenseRequest(
         /** EXPENSE, REFUND or INCOME. Left out on a new row, it is an expense, so older clients keep working. */
         EntryKind kind) {
 
-    public ExpenseRequest(String title, Double amount, String category, LocalDate date) {
+    public ExpenseRequest(String title, BigDecimal amount, String category, LocalDate date) {
         this(title, amount, category, date, EntryKind.EXPENSE);
     }
 

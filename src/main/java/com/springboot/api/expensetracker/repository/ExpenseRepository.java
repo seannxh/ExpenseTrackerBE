@@ -1,6 +1,5 @@
 package com.springboot.api.expensetracker.repository;
 
-import java.util.Set;
 import com.springboot.api.expensetracker.model.ExpenseModel;
 import com.springboot.api.expensetracker.model.UserModel;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -10,9 +9,11 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 public interface ExpenseRepository extends JpaRepository<ExpenseModel, Long>, JpaSpecificationExecutor<ExpenseModel> {
 
@@ -53,7 +54,7 @@ public interface ExpenseRepository extends JpaRepository<ExpenseModel, Long>, Jp
     /** Total money received in the range. */
     @Query("select coalesce(sum(e.amount), 0) from ExpenseModel e where e.user = :user and e.date between :start and :end "
             + "and e.kind = com.springboot.api.expensetracker.model.EntryKind.INCOME")
-    double sumIncome(@Param("user") UserModel user,
+    BigDecimal sumIncome(@Param("user") UserModel user,
                      @Param("start") LocalDate start,
                      @Param("end") LocalDate end);
 

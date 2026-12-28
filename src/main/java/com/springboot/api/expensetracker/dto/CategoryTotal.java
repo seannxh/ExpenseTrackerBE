@@ -1,4 +1,6 @@
 package com.springboot.api.expensetracker.dto;
 
-public record CategoryTotal(String category, double total) {
+import java.math.BigDecimal;
+
+public record CategoryTotal(String category, BigDecimal total) {
 }
