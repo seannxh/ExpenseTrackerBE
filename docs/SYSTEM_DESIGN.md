@@ -288,14 +288,13 @@ To add an ability, write one class implementing `AgentTool`. To change AI provid
 | Check banks when the app opens | Plaid webhooks | No public endpoint to secure | Nothing arrives while the app is closed |
 | Import only settled purchases | Import pending ones too | Amounts are final, no duplicates | A purchase can take days to appear |
 | Reserve expense ids 50 at a time | One id per row | A 60-row import fell from 36.7 to 3.7 seconds | Gaps in id numbers |
+| Refunds and income are expense rows with a `kind` | A separate table for income | One list, one import path, one form | Every spending query must leave income out |
+| Leave transfers out of income | Count every transfer | Income is not inflated by moving savings | Zelle and Venmo from friends are typed in |
 | Rate limits in memory | Redis | No extra service | Works for one server only |
 
-## 12. Decided next, not built yet
+## 12. Proposed next
 
-- **Refunds** become their own line, such as "Refund, -$30", and lower that category's total. The original purchase is not changed.
-- **Money received** (pay and deposits) would be stored apart from expenses, so it can never distort spending totals. Transfers are
-  the hard part: money from a friend and money from the user's own savings can look alike.
-- **Email alerts** for month end, a low balance and going over. A database queue and a daily job are proposed instead of Kafka,
+- **More email alerts:** month end, a low balance and going over a limit. Subscription alerts already have a daily job to build on. A database queue and a daily job are proposed instead of Kafka,
   which is built for far more traffic and is one more system to run.
 - **Deals agent.** It would collect deals on a schedule, remove duplicates, drop expired ones, and label each with store, category and
   area. It should use official feeds and users' posts, not scraping. Uncertain deals wait for a person, and spending is matched to
