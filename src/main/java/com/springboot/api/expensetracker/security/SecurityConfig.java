@@ -2,6 +2,7 @@ package com.springboot.api.expensetracker.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.exception.ApiError;
+import com.springboot.api.expensetracker.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -36,6 +37,8 @@ public class SecurityConfig {
     private final int authLimit;
     private final int resetLimit;
     private final int chatLimit;
+    private final int trustedPublicProxies;
+    private final UserRepository userRepository;
 
     public SecurityConfig(CustomOAuth2SuccessHandler successHandler,
                           JwtUtils jwtUtils,
@@ -44,7 +47,9 @@ public class SecurityConfig {
                           @Value("${app.frontend.oauth2-failure-path:/login?error=oauth}") String oauthFailurePath,
                           @Value("${app.security.rate-limit.auth-per-minute:10}") int authLimit,
                           @Value("${app.security.rate-limit.reset-per-minute:5}") int resetLimit,
-                          @Value("${app.security.rate-limit.chat-per-minute:20}") int chatLimit) {
+                          @Value("${app.security.rate-limit.chat-per-minute:20}") int chatLimit,
+                          @Value("${app.security.trusted-public-proxies:0}") int trustedPublicProxies,
+                          UserRepository userRepository) {
         this.successHandler = successHandler;
         this.jwtUtils = jwtUtils;
         this.objectMapper = objectMapper;
@@ -53,6 +58,8 @@ public class SecurityConfig {
         this.authLimit = authLimit;
         this.resetLimit = resetLimit;
         this.chatLimit = chatLimit;
+        this.trustedPublicProxies = trustedPublicProxies;
+        this.userRepository = userRepository;
     }
 
     @Bean
@@ -64,8 +71,8 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
                                                    @Qualifier("corsConfigurationSource") CorsConfigurationSource cors) throws Exception {
         // Filters are created here (not as @Beans) so Boot does not also register them as servlet filters.
-        JwtAuthenticationFilter jwtFilter = new JwtAuthenticationFilter(jwtUtils);
-        RateLimitFilter rateLimitFilter = new RateLimitFilter(rateLimits(), objectMapper);
+        JwtAuthenticationFilter jwtFilter = new JwtAuthenticationFilter(jwtUtils, userRepository);
+        RateLimitFilter rateLimitFilter = new RateLimitFilter(rateLimits(), objectMapper, new ClientIpResolver(trustedPublicProxies));
 
         AuthenticationEntryPoint unauthorized = (req, res, ex) ->
                 ApiError.write(res, objectMapper, HttpStatus.UNAUTHORIZED, "Authentication required");
@@ -103,8 +110,9 @@ public class SecurityConfig {
                         .successHandler(successHandler)
                         .failureHandler(oauthFailure))
 
-                .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
-                .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
+                // JWT first, so the rate limiter knows who is calling.
+                .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }

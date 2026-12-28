@@ -43,7 +43,7 @@ Emails are trimmed and lowercased; they are unique. Access tokens last 2 hours, 
 tokens are stored hashed server-side so they can be revoked. A refresh token cannot be used as an access token.
 
 Brute-force protection: 5 consecutive failed logins lock the account for 15 minutes (429), and login/signup/
-forgot/reset/refresh/chat are rate limited per client IP (429 with `Retry-After`).
+forgot/reset/refresh/chat are rate limited (429 with `Retry-After`).
 
 ## Expense endpoints (all protected, always scoped to the signed-in user)
 
@@ -140,7 +140,8 @@ Optional:
 | `OAUTH2_SUCCESS_PATH` / `OAUTH2_FAILURE_PATH` / `RESET_PASSWORD_PATH` | `/oauth2/success` / `/login?error=oauth` / `/reset-password` | Frontend routes |
 | `JWT_ACCESS_MINUTES` / `JWT_REFRESH_DAYS` | `120` / `7` | Token lifetimes |
 | `MAX_FAILED_LOGINS` / `LOCKOUT_MINUTES` / `RESET_TOKEN_MINUTES` | `5` / `15` / `30` | Auth hardening |
-| `RATE_LIMIT_AUTH_PER_MINUTE` / `RATE_LIMIT_RESET_PER_MINUTE` / `RATE_LIMIT_CHAT_PER_MINUTE` | `10` / `5` / `20` | Per-IP limits |
+| `RATE_LIMIT_AUTH_PER_MINUTE` / `RATE_LIMIT_RESET_PER_MINUTE` / `RATE_LIMIT_CHAT_PER_MINUTE` | `10` / `5` / `20` | Login and reset count per client IP, chat counts per user |
+| `TRUSTED_PUBLIC_PROXIES` | `0` | How many public proxies (such as a CDN) add themselves to `X-Forwarded-For` in front of the host. Too low means clients share a limit; too high would let them spoof their address |
 | `APP_MAIL_PROVIDER` | `log` | `log` only logs that a mail would be sent; `smtp` sends for real |
 | `APP_MAIL_LOG_BODY` | `false` | Local dev only: also log the email body (contains the reset link) |
 | `APP_MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | | SMTP settings when `APP_MAIL_PROVIDER=smtp` |

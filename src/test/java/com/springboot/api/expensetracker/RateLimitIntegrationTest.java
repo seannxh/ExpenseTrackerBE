@@ -34,4 +34,21 @@ class RateLimitIntegrationTest {
                 .andExpect(header().exists("Retry-After"))
                 .andExpect(jsonPath("$.status").value(429));
     }
+
+    private int loginFrom(String forwardedFor) throws Exception {
+        return mvc.perform(post("/api/auth/login").header("X-Forwarded-For", forwardedFor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"nobody@example.com\",\"password\":\"Whatever1\"}"))
+                .andReturn().getResponse().getStatus();
+    }
+
+    @Test
+    void inventedForwardedAddressesDoNotResetTheLimit() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            org.junit.jupiter.api.Assertions.assertEquals(401, loginFrom("198.51.100." + i + ", 203.0.113.7, 10.0.0.4"));
+        }
+        org.junit.jupiter.api.Assertions.assertEquals(429, loginFrom("198.51.100.99, 203.0.113.7, 10.0.0.4"));
+        // A genuinely different client still has its own allowance.
+        org.junit.jupiter.api.Assertions.assertEquals(401, loginFrom("203.0.113.8, 10.0.0.4"));
+    }
 }

@@ -3,6 +3,8 @@ package com.springboot.api.expensetracker.security;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.exception.ApiError;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import javax.servlet.FilterChain;
@@ -12,15 +14,17 @@ import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Map;
 
-/** Throttles credential-guessing and abuse-prone endpoints per client IP (429 + Retry-After). */
+/** Throttles credential-guessing and abuse-prone endpoints (429 + Retry-After): per signed-in user where there is one, per client IP on the auth endpoints. */
 public class RateLimitFilter extends OncePerRequestFilter {
 
     private final Map<String, RateLimiter> limitersByPath;
     private final ObjectMapper mapper;
+    private final ClientIpResolver clientIp;
 
-    public RateLimitFilter(Map<String, RateLimiter> limitersByPath, ObjectMapper mapper) {
+    public RateLimitFilter(Map<String, RateLimiter> limitersByPath, ObjectMapper mapper, ClientIpResolver clientIp) {
         this.limitersByPath = limitersByPath;
         this.mapper = mapper;
+        this.clientIp = clientIp;
     }
 
     @Override
@@ -32,8 +36,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         RateLimiter limiter = limitersByPath.get(pathOf(request));
-        // getRemoteAddr honours X-Forwarded-For when server.forward-headers-strategy is enabled.
-        String key = pathOf(request) + "|" + request.getRemoteAddr();
+        String key = pathOf(request) + "|" + callerOf(request);
         if (!limiter.tryAcquire(key)) {
             response.setHeader("Retry-After", String.valueOf(limiter.retryAfterSeconds()));
             ApiError.write(response, mapper, HttpStatus.TOO_MANY_REQUESTS,
@@ -41,6 +44,15 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return;
         }
         chain.doFilter(request, response);
+    }
+
+    private String callerOf(HttpServletRequest request) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        // Auth endpoints always count per IP: being signed in must not buy extra password guesses.
+        if (auth != null && !pathOf(request).startsWith("/api/auth/")) {
+            return "user:" + auth.getName();
+        }
+        return "ip:" + clientIp.resolve(request);
     }
 
     private static String pathOf(HttpServletRequest request) {

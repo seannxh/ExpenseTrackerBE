@@ -100,6 +100,8 @@ public class PasswordResetService {
         user.setPassword(passwordEncoder.encode(newPassword));
         user.setFailedLoginAttempts(0);
         user.setLockedUntil(null);
+        user.setEmailVerified(true); // the link was only sent to this address
+        user.revokeAccessTokens();
         userRepository.save(user);
 
         refreshTokenRepository.revokeAllForUser(user.getId());
