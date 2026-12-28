@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.agent.llm.ChatCompletion;
 import com.springboot.api.expensetracker.agent.llm.ChatCompletionClient;
 import com.springboot.api.expensetracker.agent.llm.ToolCall;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,6 +38,7 @@ class MoneyFeaturesIntegrationTest {
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
+    @Autowired javax.persistence.EntityManagerFactory entityManagerFactory;
     @MockBean ChatCompletionClient llm;
     private String bearer;
 
@@ -111,6 +114,22 @@ class MoneyFeaturesIntegrationTest {
                 .andExpect(status().isBadRequest());
         send(post("/api/expenses/import"), "{\"expenses\":[" + rent.replace("900", "0") + "]}").andExpect(status().isBadRequest());
         mvc.perform(get("/api/expenses/myexpense").header("Authorization", bearer)).andExpect(jsonPath("$.length()").value(3));
+    }
+
+    @Test
+    void aLongStatementIsSavedInAFewStatements_notOnePerRow() throws Exception {
+        StringBuilder rows = new StringBuilder();
+        for (int i = 0; i < 300; i++) {
+            rows.append(i == 0 ? "" : ",").append("{\"title\":\"Row ").append(i)
+                    .append("\",\"amount\":1,\"category\":\"Other\",\"date\":\"2026-01-05\"}");
+        }
+        Statistics stats = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        stats.setStatisticsEnabled(true);
+        stats.clear();
+        send(post("/api/expenses/import"), "{\"expenses\":[" + rows + "]}").andExpect(jsonPath("$.added.length()").value(300));
+        long statements = stats.getPrepareStatementCount();
+        stats.setStatisticsEnabled(false);
+        assertTrue(statements < 25, "used " + statements + " statements");
     }
 
     @Test
