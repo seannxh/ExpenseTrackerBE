@@ -154,8 +154,7 @@ sequenceDiagram
   W-->>U: answer, with a button that highlights the rows
 ```
 
-There is one agent with three tools: `get_expenses`, `get_spending_summary` and `draft_expense`. A new ability is one new class
-implementing `AgentTool`.
+See [The AI in detail](#10-the-ai-in-detail) for how the agent is built.
 
 ### Receipt
 
@@ -213,8 +212,8 @@ set on Render.
 To release the API, update `deploy/render` from `main`. Pointing Render at `main` instead would remove that step.
 
 **Tested:** API unit and integration tests, web unit tests, and the real app in Chrome. On the live site: sign-up, expenses, import,
-budgets, chat and a receipt photo with the real AI model and database. **Not yet tested:** Plaid with real keys, a completed Google
-sign-in, and real email.
+budgets, chat and a receipt photo with the real AI model and database. Plaid's
+sandbox delivered 160 purchases on the live site. **Not yet tested:** real banks, a completed Google sign-in, and real email.
 
 ## 9. Where it could go
 
@@ -247,3 +246,57 @@ match them.
 - Share of expenses that arrive without typing
 - How often a scanned receipt is edited or undone
 - How often people open the expenses behind an insight
+
+## 10. The AI in detail
+
+Two features call the model. Everything else that looks smart, such as the weekly check-in, unusual purchases and repeat charges, is
+plain arithmetic in the browser.
+
+| | Chat agent | Receipt scanner |
+|---|---|---|
+| Code | `agent/ExpenseAgentService` | `agent/ReceiptScanner` |
+| Input | Message, up to 10 recent turns, time zone | One photo |
+| Output | Answer, expense ids behind it, drafts | One filled-in expense |
+| Can it save? | No. The user confirms each draft | No. The app saves a clear receipt and offers Undo |
+
+**The tools are the agent's only access to data**
+
+| Tool | Does | Changes data? |
+|---|---|---|
+| `get_expenses` | Lists expenses by date and category, 100 at most | No |
+| `get_spending_summary` | Adds up spending in SQL | No |
+| `draft_expense` | Prepares an expense for the user to confirm | No |
+
+**Guardrails**
+- The signed-in user is supplied by the server, never by the model, so a prompt cannot ask for someone else's data.
+- The loop stops after 6 steps, which limits cost and runaway calls.
+- Only plain user and assistant text is accepted as history, so a client cannot inject system messages.
+- Drafts pass the same category rules as the form.
+- An answer resting on more than 100 expenses cites none, because highlighting everything points at nothing.
+
+To add an ability, write one class implementing `AgentTool`. To change AI provider, replace `agent.llm`.
+
+## 11. Design trade-offs
+
+| Decision | Alternative | Why | What it costs |
+|---|---|---|---|
+| One agent with a few tools | Several cooperating agents | Cheaper, faster, easier to test | One prompt covers everything |
+| The AI drafts, the user confirms | The AI saves directly | A misread never reaches the records | One extra tap |
+| SQL does the sums | The model does the sums | Models make arithmetic mistakes | Each new kind of question may need a tool |
+| Insights use fixed rules | Ask the model | Free, instant and repeatable | Finds only the patterns we wrote |
+| One Spring Boot app | Microservices | One thing to deploy and debug | Parts cannot scale separately |
+| Check banks when the app opens | Plaid webhooks | No public endpoint to secure | Nothing arrives while the app is closed |
+| Import only settled purchases | Import pending ones too | Amounts are final, no duplicates | A purchase can take days to appear |
+| Reserve expense ids 50 at a time | One id per row | A 60-row import fell from 36.7 to 3.7 seconds | Gaps in id numbers |
+| Rate limits in memory | Redis | No extra service | Works for one server only |
+
+## 12. Decided next, not built yet
+
+- **Refunds** become their own line, such as "Refund, -$30", and lower that category's total. The original purchase is not changed.
+- **Money received** (pay and deposits) would be stored apart from expenses, so it can never distort spending totals. Transfers are
+  the hard part: money from a friend and money from the user's own savings can look alike.
+- **Email alerts** for month end, a low balance and going over. A database queue and a daily job are proposed instead of Kafka,
+  which is built for far more traffic and is one more system to run.
+- **Deals agent.** It would collect deals on a schedule, remove duplicates, drop expired ones, and label each with store, category and
+  area. It should use official feeds and users' posts, not scraping. Uncertain deals wait for a person, and spending is matched to
+  deals privately inside the user's account.
