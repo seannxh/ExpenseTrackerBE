@@ -175,6 +175,17 @@ class BankImportIntegrationTest {
     }
 
     @Test
+    void twoUsersCanHoldTheSameBankTransaction_forExampleAJointAccount() throws Exception {
+        when(plaid.sync(access, null)).thenReturn(page(List.of(t("1", "2026-12-01", "5", "Cafe", "FOOD_AND_DRINK", "")),
+                List.of(), List.of(), "c1", false));
+        connect("ins_1");
+        sync().andExpect(jsonPath("$.added.length()").value(1));
+        bearer = signUp();
+        connect("ins_1");
+        sync().andExpect(jsonPath("$.added.length()").value(1));
+    }
+
+    @Test
     void staysOffWithoutKeys() throws Exception {
         when(plaid.isConfigured()).thenReturn(false);
         call(get("/api/bank")).andExpect(jsonPath("$.enabled").value(false));
