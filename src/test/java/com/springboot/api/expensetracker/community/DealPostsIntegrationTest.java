@@ -262,4 +262,80 @@ class DealPostsIntegrationTest {
         assertEquals(0, read(send(get("/api/deals/blocked"), stayer, null)).size());
         assertTrue(posts.findById(leaversPost).isEmpty());
     }
+
+    private java.util.List<Long> ids(JsonNode page) {
+        java.util.List<Long> out = new java.util.ArrayList<>();
+        page.get("content").forEach(n -> out.add(n.get("id").asLong()));
+        return out;
+    }
+
+    @Test
+    void cursorPagingWalksTheFeedWithoutRepeatsWhenNewPostsArrive() throws Exception {
+        String author = signUp("Cora Cursor");
+        String reader = signUp("Rhys Reader");
+        java.util.List<Long> made = new java.util.ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            made.add(create(author, deal("Paged deal " + i, "Emergency Fund")));
+        }
+        String base = "/api/deals?category=Emergency Fund&size=2&cursor=";
+        JsonNode first = read(send(get(base), reader, null).andExpect(status().isOk()));
+        assertEquals(java.util.List.of(made.get(4), made.get(3)), ids(first));
+        assertTrue(first.get("first").asBoolean());
+        assertFalse(first.get("last").asBoolean());
+        assertEquals(5, first.get("totalElements").asInt());
+
+        // A post that lands between pages doesn't push anything back into the next page.
+        long late = create(author, deal("Late deal", "Emergency Fund"));
+        JsonNode second = read(send(get(base + first.get("nextCursor").asText()), reader, null).andExpect(status().isOk()));
+        assertEquals(java.util.List.of(made.get(2), made.get(1)), ids(second));
+        JsonNode third = read(send(get(base + second.get("nextCursor").asText()), reader, null).andExpect(status().isOk()));
+        assertEquals(java.util.List.of(made.get(0)), ids(third));
+        assertTrue(third.get("last").asBoolean());
+        assertTrue(third.get("nextCursor").isNull());
+        assertFalse(ids(third).contains(late));
+
+        // Page-number paging still works and also hands out a cursor.
+        JsonNode numbered = read(send(get("/api/deals?category=Emergency Fund&size=2&page=0"), reader, null));
+        assertEquals(java.util.List.of(late, made.get(4)), ids(numbered));
+        assertFalse(numbered.get("nextCursor").isNull());
+    }
+
+    @Test
+    void topAndSavedPageByCursorToo() throws Exception {
+        String author = signUp("Tess Top");
+        java.util.List<String> voters = new java.util.ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            voters.add(signUp("Voter " + i));
+        }
+        long a = create(author, deal("Top A", "Investments"));
+        long b = create(author, deal("Top B", "Investments"));
+        long c = create(author, deal("Top C", "Investments"));
+        for (String v : voters) {
+            send(put("/api/deals/" + b + "/vote"), v, Map.of("value", 1)).andExpect(status().isOk());
+        }
+        send(put("/api/deals/" + a + "/vote"), voters.get(0), Map.of("value", 1)).andExpect(status().isOk());
+
+        String base = "/api/deals?sort=top&category=Investments&size=2&cursor=";
+        JsonNode p1 = read(send(get(base), author, null));
+        assertEquals(java.util.List.of(b, a), ids(p1));
+        JsonNode p2 = read(send(get(base + p1.get("nextCursor").asText()), author, null));
+        assertEquals(java.util.List.of(c), ids(p2));
+
+        // A cursor from one sort is refused by another, and junk is refused too.
+        send(get("/api/deals?sort=new&cursor=" + p1.get("nextCursor").asText()), author, null).andExpect(status().isBadRequest());
+        send(get("/api/deals?cursor=not-a-cursor"), author, null).andExpect(status().isBadRequest());
+
+        String saver = voters.get(1);
+        for (long id : java.util.List.of(a, b, c)) {
+            send(put("/api/deals/" + id + "/save"), saver, Map.of("saved", true)).andExpect(status().isOk());
+        }
+        JsonNode s1 = read(send(get("/api/deals/saved?size=2&cursor="), saver, null).andExpect(status().isOk()));
+        assertEquals(java.util.List.of(c, b), ids(s1));
+        JsonNode s2 = read(send(get("/api/deals/saved?size=2&cursor=" + s1.get("nextCursor").asText()), saver, null));
+        assertEquals(java.util.List.of(a), ids(s2));
+        assertTrue(s2.get("last").asBoolean());
+        JsonNode byNumber = read(send(get("/api/deals/saved?size=2&page=1"), saver, null));
+        assertEquals(java.util.List.of(a), ids(byNumber));
+        assertTrue(byNumber.get("last").asBoolean());
+    }
 }

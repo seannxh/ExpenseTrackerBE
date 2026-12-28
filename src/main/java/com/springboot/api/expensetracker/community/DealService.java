@@ -22,6 +22,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -106,30 +107,98 @@ public class DealService {
      * {@code videoOnly} keeps only posts with a video link, for the swipeable video feed.
      */
     @Transactional(readOnly = true)
-    public PageResponse<DealPostResponse> feed(String sort, String category, boolean videoOnly, Integer page,
-                                               Integer size, String email) {
-        UserModel me = requireUser(email);
-        int p = page == null ? 0 : page;
-        int s = size == null ? DEFAULT_PAGE_SIZE : size;
-        if (p < 0 || s < 1 || s > MAX_PAGE_SIZE) {
-            throw ApiException.badRequest("page must be 0 or more and size between 1 and " + MAX_PAGE_SIZE + ".");
-        }
-        String cat = category == null || category.isBlank() ? null : validCategory(category);
-        Page<DealPost> found = posts.findLive(DealStatus.VISIBLE, cat, liveSince(), hiddenFor(me), videoOnly,
-                PageRequest.of(p, s, sortFor(sort)));
-        return page(found, me);
+    public DealFeedPage feed(String sort, String category, boolean videoOnly, Integer page, Integer size,
+                             String email) {
+        return feed(sort, category, videoOnly, page, size, null, email);
     }
 
-    /** Deals you saved, newest save first. */
+    /**
+     * With {@code cursor} (the last page's {@code nextCursor}), pages by position instead of page number, so posts
+     * that arrive while someone scrolls don't shift the next page. Every page carries a {@code nextCursor}, so the app
+     * can switch to cursors after any page.
+     */
     @Transactional(readOnly = true)
-    public PageResponse<DealPostResponse> saved(Integer page, Integer size, String email) {
+    public DealFeedPage feed(String sort, String category, boolean videoOnly, Integer page, Integer size,
+                             String cursor, String email) {
         UserModel me = requireUser(email);
         int p = page == null ? 0 : page;
+        int s = pageSize(p, size);
+        String cat = category == null || category.isBlank() ? null : validCategory(category);
+        boolean top = sortFor(sort) == TOP;
+        List<Long> hidden = hiddenFor(me);
+        String kind = top ? FeedCursor.TOP : FeedCursor.NEW;
+        if (cursor == null) {
+            Page<DealPost> found = posts.findLive(DealStatus.VISIBLE, cat, liveSince(), hidden, videoOnly,
+                    PageRequest.of(p, s, top ? TOP : NEWEST));
+            List<DealPost> rows = found.getContent();
+            String next = found.isLast() || rows.isEmpty() ? null : postCursor(kind, rows.get(rows.size() - 1));
+            return new DealFeedPage(toResponses(rows, me), next, found.getNumber(), found.getSize(),
+                    found.getTotalElements(), found.getTotalPages(), found.isFirst(), found.isLast());
+        }
+        FeedCursor after = FeedCursor.decode(cursor, kind);
+        boolean has = after != null;
+        Instant time = has ? after.time() : Instant.EPOCH;
+        long id = has ? after.id() : 0L;
+        PageRequest limit = PageRequest.of(0, s + 1);
+        List<DealPost> rows = top
+                ? posts.findLiveTopAfter(DealStatus.VISIBLE, cat, liveSince(), hidden, videoOnly, has,
+                has ? after.score() : 0, time, id, limit)
+                : posts.findLiveNewAfter(DealStatus.VISIBLE, cat, liveSince(), hidden, videoOnly, has, time, id, limit);
+        boolean more = rows.size() > s;
+        if (more) {
+            rows = rows.subList(0, s);
+        }
+        long total = posts.findLive(DealStatus.VISIBLE, cat, liveSince(), hidden, videoOnly, PageRequest.of(0, 1))
+                .getTotalElements();
+        String next = more ? postCursor(kind, rows.get(rows.size() - 1)) : null;
+        return new DealFeedPage(toResponses(rows, me), next, 0, s, total, (int) Math.ceil(total / (double) s),
+                !has, !more);
+    }
+
+    /** Deals you saved, newest save first. Pages by number, or by {@code cursor} like the feed. */
+    @Transactional(readOnly = true)
+    public DealFeedPage saved(Integer page, Integer size, String cursor, String email) {
+        UserModel me = requireUser(email);
+        int p = page == null ? 0 : page;
+        int s = pageSize(p, size);
+        List<Long> hidden = hiddenFor(me);
+        FeedCursor after = cursor == null ? null : FeedCursor.decode(cursor, FeedCursor.SAVED);
+        boolean has = after != null;
+        // Page numbers are turned into an offset over the same keyset query, so both modes see the same order.
+        List<Object[]> rows = posts.findSavedAfter(me.getId(), DealStatus.VISIBLE, hidden, has,
+                has ? after.time() : Instant.EPOCH, has ? after.id() : 0L,
+                cursor == null ? PageRequest.of(p, s) : PageRequest.of(0, s + 1));
+        boolean more;
+        if (cursor == null) {
+            more = !posts.findSavedAfter(me.getId(), DealStatus.VISIBLE, hidden, false, Instant.EPOCH, 0L,
+                    PageRequest.of((p + 1) * s, 1)).isEmpty();
+        } else {
+            more = rows.size() > s;
+            if (more) {
+                rows = rows.subList(0, s);
+            }
+        }
+        long total = posts.findSaved(me.getId(), DealStatus.VISIBLE, hidden, PageRequest.of(0, 1)).getTotalElements();
+        String next = null;
+        if (more && !rows.isEmpty()) {
+            Object[] lastRow = rows.get(rows.size() - 1);
+            next = new FeedCursor(FeedCursor.SAVED, 0, (Instant) lastRow[1], (Long) lastRow[2]).encode();
+        }
+        List<DealPost> list = rows.stream().map(r -> (DealPost) r[0]).toList();
+        return new DealFeedPage(toResponses(list, me), next, cursor == null ? p : 0, s, total,
+                (int) Math.ceil(total / (double) s), cursor == null ? p == 0 : !has, !more);
+    }
+
+    private static int pageSize(int page, Integer size) {
         int s = size == null ? DEFAULT_PAGE_SIZE : size;
-        if (p < 0 || s < 1 || s > MAX_PAGE_SIZE) {
+        if (page < 0 || s < 1 || s > MAX_PAGE_SIZE) {
             throw ApiException.badRequest("page must be 0 or more and size between 1 and " + MAX_PAGE_SIZE + ".");
         }
-        return page(posts.findSaved(me.getId(), DealStatus.VISIBLE, hiddenFor(me), PageRequest.of(p, s)), me);
+        return s;
+    }
+
+    private static String postCursor(String kind, DealPost last) {
+        return new FeedCursor(kind, kind.equals(FeedCursor.TOP) ? last.getScore() : 0, last.getCreatedAt(), last.getId()).encode();
     }
 
     /** Saves or unsaves a deal for yourself. Nobody else sees what you saved. */
@@ -141,7 +210,7 @@ public class DealService {
             DealSave s = new DealSave();
             s.setPostId(id);
             s.setUserId(me.getId());
-            s.setCreatedAt(Instant.now(clock));
+            s.setCreatedAt(now());
             saves.saveAndFlush(s);
         } else if (!saved) {
             existing.ifPresent(saves::delete);
@@ -167,7 +236,7 @@ public class DealService {
         DealPost post = new DealPost();
         post.setAuthorId(me.getId());
         apply(post, request);
-        post.setCreatedAt(Instant.now(clock));
+        post.setCreatedAt(now());
         posts.saveAndFlush(post);
         moderate(post);
         return toResponses(List.of(post), me).get(0);
@@ -598,6 +667,11 @@ public class DealService {
             return TOP;
         }
         throw ApiException.badRequest("sort must be new or top.");
+    }
+
+    /** Microseconds, as MySQL keeps them, so a feed cursor matches the stored time exactly. */
+    private Instant now() {
+        return Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
     }
 
     /** A day of slack so a deal ending "today" stays up for people behind UTC. */
