@@ -1,12 +1,22 @@
 package com.springboot.api.expensetracker.model;
 
+import javax.validation.Valid;
 import javax.validation.constraints.NotBlank;
+import javax.validation.constraints.Pattern;
 import javax.validation.constraints.Size;
+import java.util.List;
 
+/** Request body of {@code POST /api/chat}. */
 public class ChatAiModel {
+
     @NotBlank(message = "Message is required")
     @Size(max = 2000, message = "Message must be at most 2000 characters")
     private String message;
+
+    /** Optional earlier turns (oldest first) so follow-ups like "yes, add it" have context. */
+    @Valid
+    @Size(max = 20, message = "History can include at most 20 messages")
+    private List<Turn> history;
 
     public ChatAiModel() {}
 
@@ -16,5 +26,46 @@ public class ChatAiModel {
 
     public void setMessage(String message) {
         this.message = message;
+    }
+
+    public List<Turn> getHistory() {
+        return history;
+    }
+
+    public void setHistory(List<Turn> history) {
+        this.history = history;
+    }
+
+    /** One prior chat message. Only user/assistant text is accepted, so clients can't inject system or tool messages. */
+    public static class Turn {
+
+        @Pattern(regexp = "user|assistant", message = "History role must be 'user' or 'assistant'")
+        private String role;
+
+        @Size(max = 4000, message = "History messages must be at most 4000 characters")
+        private String content;
+
+        public Turn() {}
+
+        public Turn(String role, String content) {
+            this.role = role;
+            this.content = content;
+        }
+
+        public String getRole() {
+            return role;
+        }
+
+        public void setRole(String role) {
+            this.role = role;
+        }
+
+        public String getContent() {
+            return content;
+        }
+
+        public void setContent(String content) {
+            this.content = content;
+        }
     }
 }
