@@ -113,6 +113,7 @@ class ChatAgentIntegrationTest {
 
         JsonNode reply = chat("{\"message\":\"How much did I spend in December?\"}");
         assertEquals("You spent $40.00 in December, all on groceries.", reply.get("response").asText());
+        assertEquals(1, reply.get("citedExpenseIds").size());
 
         ArgumentCaptor<List<Map<String, Object>>> conversation = ArgumentCaptor.forClass(List.class);
         verify(llm, times(2)).complete(conversation.capture(), anyList());

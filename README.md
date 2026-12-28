@@ -85,10 +85,14 @@ Request (`history` is optional, at most 20 `user`/`assistant` turns, oldest firs
 { "message": "I spent 12.50 at Chipotle", "history": [{ "role": "user", "content": "hi" }] }
 ```
 
-Response (`pendingExpense` is `null` unless the assistant drafted one):
+Send `timezone` (IANA, e.g. `America/Chicago`) so "today" means the user's day. In the response, `pendingExpenses`
+holds every drafted expense (`pendingExpense` is the last one, for older clients) and `citedExpenseIds` lists the
+expenses behind the answer (empty above 100):
 
 ```json
-{ "response": "Chipotle, $12.50, Dining Out, Dec 20. Tap Confirm to save it.",
+{ "response": "Chipotle, $12.50, Dining Out, Dec 20. Check it and save it.",
+  "pendingExpenses": [{ "title": "Chipotle", "amount": 12.5, "category": "Dining Out", "date": "2026-12-20" }],
+  "citedExpenseIds": [],
   "pendingExpense": { "title": "Chipotle", "amount": 12.5, "category": "Dining Out", "date": "2026-12-20" } }
 ```
 
@@ -98,8 +102,8 @@ Response (`pendingExpense` is `null` unless the assistant drafted one):
 | `get_spending_summary` | Total and per-category breakdown (aggregated in SQL) | No |
 | `draft_expense` | Validate a new expense with the same rules as `/expenses/create` | **No** |
 
-**Human in the loop:** the agent has no write access. A drafted expense is returned as `pendingExpense`;
-the frontend shows Confirm / Cancel and only Confirm calls `POST /expenses/create`.
+**Human in the loop:** the agent has no write access. A drafted expense is returned in `pendingExpenses`;
+the frontend shows save / discard and only saving calls `POST /expenses/create`.
 
 **Design**
 

@@ -61,7 +61,8 @@ public class GetExpensesTool implements AgentTool {
         out.put("total_matching", matches.size());
         out.put("returned", Math.min(limit, matches.size()));
         out.put("expenses", matches.stream().limit(limit).map(GetExpensesTool::row).toList());
-        return ToolResult.of(objectMapper.writeValueAsString(out));
+        return ToolResult.citing(objectMapper.writeValueAsString(out),
+                matches.stream().limit(limit).map(ExpenseResponse::id).toList());
     }
 
     private static Map<String, Object> row(ExpenseResponse e) {

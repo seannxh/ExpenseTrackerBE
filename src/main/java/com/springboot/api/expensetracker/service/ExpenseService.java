@@ -16,6 +16,8 @@ public interface ExpenseService {
     Page<ExpenseResponse> getUserExpensesPage(ExpenseFilter filter, int page, int size, String email);
 
     List<CategoryTotal> summaryByCategory(LocalDate start, LocalDate end, String email);
+    /** Ids of the matching expenses; any filter may be null. */
+    List<Long> expenseIds(LocalDate start, LocalDate end, String category, String email);
     DashboardSummary dashboard(LocalDate start, LocalDate end, String email);
 
     /** CSV text (header + one row per expense) for the same filters as the list endpoint. */

@@ -18,11 +18,15 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
+import java.time.DateTimeException;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Tool-calling agent behind {@code POST /api/chat}.
@@ -39,6 +43,7 @@ public class ExpenseAgentService implements ChatAiService {
 
     static final int DEFAULT_MAX_STEPS = 6;
     static final int MAX_HISTORY_TURNS = 10;
+    static final int MAX_CITED = 100;
 
     static final String NOT_CONFIGURED_REPLY = "The AI assistant is not configured on this server.";
     static final String STEP_LIMIT_REPLY = "That took more steps than I'm allowed. Try a simpler or more specific question.";
@@ -62,57 +67,74 @@ public class ExpenseAgentService implements ChatAiService {
     }
 
     @Override
-    public ChatResponse chat(String message, List<ChatAiModel.Turn> history, String userEmail) {
+    public ChatResponse chat(String message, List<ChatAiModel.Turn> history, String timezone, String userEmail) {
         if (!llm.isConfigured()) {
             return ChatResponse.text(NOT_CONFIGURED_REPLY);
         }
 
+        LocalDate today = todayIn(timezone);
         List<Map<String, Object>> conversation = new ArrayList<>();
-        conversation.add(message("system", systemPrompt()));
+        conversation.add(message("system", systemPrompt(today)));
         conversation.addAll(sanitize(history));
         conversation.add(message("user", message.trim()));
 
-        ToolContext context = new ToolContext(userEmail);
+        ToolContext context = new ToolContext(userEmail, today);
         List<Map<String, Object>> toolDefinitions = tools.definitions();
-        ExpenseDraft draft = null;
+        List<ExpenseDraft> drafts = new ArrayList<>();
+        Set<Long> cited = new LinkedHashSet<>();
 
         try {
             for (int step = 1; step <= maxSteps; step++) {
                 ChatCompletion completion = llm.complete(conversation, toolDefinitions);
 
                 if (!completion.requestsTools()) {
-                    log.info("agent.completed steps={} drafted={}", step, draft != null);
-                    return new ChatResponse(answerOrFallback(completion.content()), draft);
+                    log.info("agent.completed steps={} drafted={}", step, drafts.size());
+                    return ChatResponse.of(answerOrFallback(completion.content()), drafts, citable(cited));
                 }
 
                 conversation.add(completion.rawMessage());
                 for (ToolCall call : completion.toolCalls()) {
                     ToolResult result = tools.execute(call.name(), call.argumentsJson(), context);
-                    if (result.draft() != null) {
-                        draft = result.draft(); // the most recent draft wins
+                    if (result.draft() != null && !drafts.contains(result.draft())) {
+                        drafts.add(result.draft());
                     }
+                    cited.addAll(result.citedExpenseIds());
                     log.info("agent.tool step={} tool={}", step, call.name());
                     conversation.add(toolMessage(call.id(), result.content()));
                 }
             }
             log.warn("agent.step_limit_reached maxSteps={}", maxSteps);
-            return new ChatResponse(STEP_LIMIT_REPLY, draft);
+            return ChatResponse.of(STEP_LIMIT_REPLY, drafts, List.of());
         } catch (LlmException e) {
             return ChatResponse.text(userMessageFor(e.getReason()));
         }
     }
 
-    private String systemPrompt() {
+    /** Highlighting everything points at nothing, so broad answers cite no rows. */
+    private static List<Long> citable(Set<Long> ids) {
+        return ids.size() > MAX_CITED ? List.of() : List.copyOf(ids);
+    }
+
+    private LocalDate todayIn(String timezone) {
+        try {
+            return timezone == null || timezone.isBlank() ? LocalDate.now(clock)
+                    : LocalDate.now(clock.withZone(ZoneId.of(timezone.trim())));
+        } catch (DateTimeException e) {
+            return LocalDate.now(clock);
+        }
+    }
+
+    private static String systemPrompt(LocalDate today) {
         return String.join("\n",
                 "You are Ledgerly Assistant, a concise budgeting helper inside an expense tracker app.",
-                "Today's date is " + LocalDate.now(clock) + ".",
+                "Today's date is " + today + ".",
                 "Use the tools to look up the user's real expenses before answering questions about their spending. "
                         + "Never invent numbers or expenses.",
                 "For 'how much did I spend' questions, prefer get_spending_summary with an explicit date range.",
                 "Only call draft_expense when the user clearly wants to log an expense. If the amount or what it was "
-                        + "for is missing, ask first. Pick the closest category from the allowed list.",
-                "draft_expense does NOT save anything. After drafting, restate the title, amount, category and date "
-                        + "and ask the user to tap Confirm to save it or Cancel. Never claim it was saved.",
+                        + "for is missing, ask first. Call it once for each expense when the user mentions several. Pick the closest category from the allowed list.",
+                "draft_expense does NOT save anything. After drafting, ask the user in one short sentence to "
+                        + "check the details shown and save or discard them. Never claim it was saved.",
                 "You cannot edit or delete expenses; point the user to the Transactions page for that.",
                 "Answer in plain language, in US dollars, in a few sentences. General budgeting tips need no tools.");
     }

@@ -10,9 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -23,9 +21,7 @@ import static org.mockito.Mockito.*;
 class ExpenseToolsTest {
 
     private static final String EMAIL = "test@example.com";
-    private static final ToolContext CONTEXT = new ToolContext(EMAIL);
-    private static final Clock FIXED_CLOCK = Clock.fixed(
-            LocalDate.of(2026, 12, 27).atStartOfDay(ZoneId.of("UTC")).toInstant(), ZoneId.of("UTC"));
+    private static final ToolContext CONTEXT = new ToolContext(EMAIL, LocalDate.of(2026, 12, 27));
 
     private final ObjectMapper json = new ObjectMapper();
     private ExpenseService expenseService;
@@ -37,7 +33,7 @@ class ExpenseToolsTest {
         registry = new ToolRegistry(List.of(
                 new GetExpensesTool(expenseService, json),
                 new GetSpendingSummaryTool(expenseService, json),
-                new DraftExpenseTool(json, FIXED_CLOCK)), json);
+                new DraftExpenseTool(json)), json);
     }
 
     private JsonNode run(String tool, String args) throws Exception {

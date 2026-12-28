@@ -1,5 +1,12 @@
 package com.springboot.api.expensetracker.agent.tools;
 
-/** Per-request context passed to every tool. {@code userEmail} is taken from the verified JWT. */
-public record ToolContext(String userEmail) {
+import java.time.LocalDate;
+
+/**
+ * Per-request context passed to every tool.
+ *
+ * @param userEmail taken from the verified JWT
+ * @param today     the current date where the user is, not where the server is
+ */
+public record ToolContext(String userEmail, LocalDate today) {
 }

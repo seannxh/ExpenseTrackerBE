@@ -4,10 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.dto.ExpenseDraft;
 import com.springboot.api.expensetracker.service.ExpenseServiceImplement;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import java.time.Clock;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,17 +24,9 @@ public class DraftExpenseTool implements AgentTool {
     static final double MAX_AMOUNT = 1_000_000;
 
     private final ObjectMapper objectMapper;
-    private final Clock clock;
 
-    @Autowired
     public DraftExpenseTool(ObjectMapper objectMapper) {
-        this(objectMapper, Clock.systemDefaultZone());
-    }
-
-    /** Visible for testing with a fixed clock. */
-    DraftExpenseTool(ObjectMapper objectMapper, Clock clock) {
         this.objectMapper = objectMapper;
-        this.clock = clock;
     }
 
     @Override
@@ -54,8 +44,8 @@ public class DraftExpenseTool implements AgentTool {
         props.put("category", category);
         props.put("date", ToolSchema.property("string", "Date of the expense, YYYY-MM-DD. Defaults to today."));
         return ToolSchema.function(NAME,
-                "Prepare a new expense for the user to review. This does NOT save anything: the app shows the "
-                        + "draft with Confirm and Cancel buttons and only saves it if the user taps Confirm. "
+                "Prepare one new expense for the user to review. Call it once per expense. This does NOT save anything: the app shows the "
+                        + "draft with buttons to save or discard it. "
                         + "Only call this when the user clearly wants to add or log an expense.",
                 props, List.of("title", "amount", "category"));
     }
@@ -84,7 +74,7 @@ public class DraftExpenseTool implements AgentTool {
             throw new IllegalArgumentException(e.getMessage());
         }
 
-        LocalDate today = LocalDate.now(clock);
+        LocalDate today = context.today();
         LocalDate date = ToolArguments.optionalDate(args, "date");
         if (date == null) {
             date = today;
@@ -97,7 +87,7 @@ public class DraftExpenseTool implements AgentTool {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("status", "awaiting_user_confirmation");
         out.put("draft", Map.of("title", title, "amount", amount, "category", category, "date", date.toString()));
-        out.put("note", "Not saved yet. Ask the user to review it and tap Confirm to save, or Cancel.");
-        return new ToolResult(objectMapper.writeValueAsString(out), draft);
+        out.put("note", "Not saved yet. Ask the user to review it and save or discard it with the buttons.");
+        return new ToolResult(objectMapper.writeValueAsString(out), draft, List.of());
     }
 }

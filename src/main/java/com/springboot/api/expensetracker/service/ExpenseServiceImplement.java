@@ -98,6 +98,14 @@ public class ExpenseServiceImplement implements ExpenseService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<Long> expenseIds(LocalDate start, LocalDate end, String category, String email) {
+        return expenseRepository.findIds(requireUser(email),
+                start == null ? LocalDate.of(1900, 1, 1) : start, end == null ? LocalDate.of(9999, 12, 31) : end,
+                category == null ? null : category.trim().toLowerCase(Locale.ROOT));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public DashboardSummary dashboard(LocalDate start, LocalDate end, String email) {
         UserModel user = requireUser(email);
         if ((start == null) != (end == null)) {

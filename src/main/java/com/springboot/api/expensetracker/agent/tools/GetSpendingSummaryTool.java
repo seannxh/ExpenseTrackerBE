@@ -33,10 +33,13 @@ public class GetSpendingSummaryTool implements AgentTool {
 
     @Override
     public Map<String, Object> definition() {
+        Map<String, Object> props = ToolSchema.dateRangeProperties();
+        props.put("category", ToolSchema.property("string",
+                "Only total this category, e.g. Dining Out. Set it whenever the question is about one category."));
         return ToolSchema.function(NAME,
                 "Get total spending and a per-category breakdown for a date range. "
                         + "Prefer this for 'how much did I spend' questions.",
-                ToolSchema.dateRangeProperties(), List.of());
+                props, List.of());
     }
 
     @Override
@@ -45,7 +48,10 @@ public class GetSpendingSummaryTool implements AgentTool {
         LocalDate end = ToolArguments.optionalDate(args, "end_date");
         ToolArguments.requireOrderedRange(start, end);
 
+        String category = ToolArguments.optionalText(args, "category");
+
         List<CategoryTotal> totals = expenseService.summaryByCategory(start, end, context.userEmail()).stream()
+                .filter(t -> category == null || category.equalsIgnoreCase(t.category()))
                 .sorted(Comparator.comparingDouble(CategoryTotal::total).reversed())
                 .toList();
         double total = Math.round(totals.stream().mapToDouble(CategoryTotal::total).sum() * 100.0) / 100.0;
@@ -55,6 +61,7 @@ public class GetSpendingSummaryTool implements AgentTool {
         out.put("end_date", end == null ? null : end.toString());
         out.put("total_spent", total);
         out.put("by_category", totals);
-        return ToolResult.of(objectMapper.writeValueAsString(out));
+        return ToolResult.citing(objectMapper.writeValueAsString(out),
+                expenseService.expenseIds(start, end, category, context.userEmail()));
     }
 }

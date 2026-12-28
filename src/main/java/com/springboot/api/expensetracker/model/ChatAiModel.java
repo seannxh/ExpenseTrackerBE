@@ -18,7 +18,19 @@ public class ChatAiModel {
     @Size(max = 20, message = "History can include at most 20 messages")
     private List<Turn> history;
 
+    /** The browser's IANA time zone, so "today" and "yesterday" mean the user's day. */
+    @Size(max = 64, message = "Timezone is too long")
+    private String timezone;
+
     public ChatAiModel() {}
+
+    public String getTimezone() {
+        return timezone;
+    }
+
+    public void setTimezone(String timezone) {
+        this.timezone = timezone;
+    }
 
     public String getMessage() {
         return message;
