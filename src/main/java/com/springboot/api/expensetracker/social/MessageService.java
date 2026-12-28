@@ -6,8 +6,11 @@ import com.springboot.api.expensetracker.community.DealStatus;
 import com.springboot.api.expensetracker.community.ReportRequest;
 import com.springboot.api.expensetracker.exception.ApiException;
 import com.springboot.api.expensetracker.model.UserModel;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +36,8 @@ public class MessageService {
     static final int PAGE = 50;
     static final int MAX_CONVERSATIONS = 50;
     static final int PREVIEW_LENGTH = 80;
+    static final String UNREADABLE = "This message couldn't be read.";
+    private static final Logger log = LoggerFactory.getLogger(MessageService.class);
 
     private final ConversationRepository conversations;
     private final ConversationCreator creator;
@@ -41,11 +46,12 @@ public class MessageService {
     private final DealPostRepository posts;
     private final FriendService friends;
     private final ProfileService profiles;
+    private final MessageCipher cipher;
     private final Clock clock = Clock.systemUTC();
 
     public MessageService(ConversationRepository conversations, ConversationCreator creator,
                           DirectMessageRepository messages, MessageReportRepository reports, DealPostRepository posts,
-                          FriendService friends, ProfileService profiles) {
+                          FriendService friends, ProfileService profiles, MessageCipher cipher) {
         this.conversations = conversations;
         this.creator = creator;
         this.messages = messages;
@@ -53,6 +59,7 @@ public class MessageService {
         this.posts = posts;
         this.friends = friends;
         this.profiles = profiles;
+        this.cipher = cipher;
     }
 
     /** Your chats, newest first. Chats with anyone either of you blocked are left out. */
@@ -124,6 +131,9 @@ public class MessageService {
         if (!friends.areFriends(me.getId(), other)) {
             throw ApiException.badRequest("You can only message friends.");
         }
+        if (!cipher.isConfigured()) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Messages aren't set up on this server yet.");
+        }
         String body = request.body() == null || request.body().isBlank() ? null : request.body().strip();
         if (body == null && request.sharedPostId() == null) {
             throw ApiException.badRequest("Write a message or pick a deal to share.");
@@ -137,7 +147,7 @@ public class MessageService {
         m.setConversationId(conversationId);
         m.setSender(me);
         m.setSenderId(me.getId());
-        m.setBody(body);
+        m.setSealedBody(body == null ? null : cipher.seal(body, conversationId, me.getId()));
         m.setSharedPostId(request.sharedPostId());
         m.setCreatedAt(Instant.now(clock));
         messages.saveAndFlush(m);
@@ -235,7 +245,7 @@ public class MessageService {
                 .collect(Collectors.toMap(DealPost::getId, Function.identity()));
         Map<Long, String> authors = profiles.usernamesOf(shared.values().stream().map(DealPost::getAuthorId)
                 .collect(Collectors.toSet()));
-        return list.stream().map(m -> new MessageResponse(m.getId(), m.getSenderId().equals(me.getId()), m.getBody(),
+        return list.stream().map(m -> new MessageResponse(m.getId(), m.getSenderId().equals(me.getId()), textOf(m),
                 card(m.getSharedPostId(), shared, authors, me.getId()), m.getCreatedAt())).toList();
     }
 
@@ -251,11 +261,26 @@ public class MessageService {
                 p.getUrl(), p.getVideoUrl(), p.isHasImage(), authors.getOrDefault(p.getAuthorId(), ProfileService.UNKNOWN));
     }
 
-    private static String preview(DirectMessage m) {
-        if (m.getBody() == null) {
+    /** The message text: unsealed, or as saved for messages from before encryption. Null for a share with no text. */
+    private String textOf(DirectMessage m) {
+        if (m.getSealedBody() == null) {
+            return m.getBody();
+        }
+        try {
+            return cipher.open(m.getSealedBody(), m.getConversationId(), m.getSenderId());
+        } catch (IllegalStateException e) {
+            // One unreadable message (changed key, damaged row) shouldn't take the whole chat down.
+            log.warn("message.unreadable id={} reason={}", m.getId(), e.getMessage());
+            return UNREADABLE;
+        }
+    }
+
+    private String preview(DirectMessage m) {
+        String text = textOf(m);
+        if (text == null) {
             return "Shared a deal";
         }
-        String b = m.getBody().replaceAll("\\s+", " ");
+        String b = text.replaceAll("\\s+", " ");
         return b.length() <= PREVIEW_LENGTH ? b : b.substring(0, PREVIEW_LENGTH - 1) + "…";
     }
 }
