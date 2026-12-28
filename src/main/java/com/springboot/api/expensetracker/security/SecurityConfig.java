@@ -128,6 +128,8 @@ public class SecurityConfig {
                 "/api/auth/forgot-password", reset,
                 "/api/auth/reset-password", new RateLimiter(resetLimit, minute),
                 "/api/chat", new RateLimiter(chatLimit, minute),
-                "/api/receipts/scan", new RateLimiter(chatLimit, minute));
+                "/api/receipts/scan", new RateLimiter(chatLimit, minute),
+                "/api/bank/sync", new RateLimiter(chatLimit, minute),
+                "/api/bank/link-token", new RateLimiter(chatLimit, minute));
     }
 }

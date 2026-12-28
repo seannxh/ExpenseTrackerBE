@@ -32,6 +32,13 @@ services:
       # AI assistant (optional)
       - key: OPENAI_API_KEY
         sync: false
+      # Bank import (optional; leave empty to keep it off)
+      - key: PLAID_CLIENT_ID
+        sync: false
+      - key: PLAID_SECRET
+        sync: false
+      - key: BANK_TOKEN_KEY
+        generateValue: true
       # Password-reset emails: "log" only prints them to the server log; use "smtp" plus the SMTP_* vars to send real mail
       - key: APP_MAIL_PROVIDER
         value: log

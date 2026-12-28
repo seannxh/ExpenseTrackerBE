@@ -59,6 +59,11 @@ supported categories (case-insensitive input is normalised, e.g. `food` becomes 
 | POST | `/expenses/import` | `{expenses: [...]}` (max 1000), e.g. bank-statement rows. Skips rows already recorded; returns `{added, skipped}` |
 | POST | `/receipts/scan` | multipart `image` (JPEG/PNG/WebP, max 6 MB) and optional `timezone`. Returns `{expense, needsReview}`; saves nothing and never stores the image. Needs `OPENAI_API_KEY` and a model that accepts images |
 | GET / PUT | `/budgets` | monthly limits `[{category, amount}]`; PUT one `{category, amount}`, 0 removes it |
+| GET | `/bank` | `{enabled, connections: [{id, name, needsLogin, lastSyncedAt}]}` |
+| POST | `/bank/link-token?connectionId` | `{linkToken}` for Plaid Link; `connectionId` repairs an existing connection |
+| POST | `/bank/connect` | `{publicToken, institutionId, institutionName}` |
+| POST | `/bank/sync?force` | Adds settled purchases. Returns `{added, removed, preparing, connections}` |
+| DELETE | `/bank/{id}` | Ends the access at Plaid; imported expenses stay |
 | GET | `/expenses/{id}` | 404 if it is not yours |
 | PUT | `/expenses/{id}` | same body as create |
 | DELETE | `/expenses/{id}` | returns the text `Expense deleted` |
@@ -146,6 +151,8 @@ Optional:
 | `OPENAI_API_KEY` | empty | Enables `/chat` (without it chat says it is not configured) |
 | `OPENAI_MODEL` | `gpt-4o-mini` | Model used by the chat agent (must support tool calling, and images for receipt scanning) |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Any OpenAI-compatible endpoint |
+| `PLAID_CLIENT_ID`, `PLAID_SECRET`, `BANK_TOKEN_KEY` | empty | Turn on bank import. `BANK_TOKEN_KEY` is any 32+ random characters and encrypts bank tokens; keep it unchanged |
+| `PLAID_BASE_URL` | `https://sandbox.plaid.com` | `https://production.plaid.com` for real banks |
 | `AGENT_MAX_STEPS` | `6` | Max model round-trips per chat message; caps latency and API spend |
 | `OAUTH2_SUCCESS_PATH` / `OAUTH2_FAILURE_PATH` / `RESET_PASSWORD_PATH` | `/oauth2/success` / `/login?error=oauth` / `/reset-password` | Frontend routes |
 | `JWT_ACCESS_MINUTES` / `JWT_REFRESH_DAYS` | `120` / `7` | Token lifetimes |
@@ -157,7 +164,7 @@ Optional:
 | `APP_MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | | SMTP settings when `APP_MAIL_PROVIDER=smtp` |
 | `SWAGGER_ENABLED` | `true` | Set `false` to hide Swagger in production |
 
-New tables (`refresh_tokens`, `password_reset_tokens`, `budgets`) and user columns are created automatically by
+New tables (`refresh_tokens`, `password_reset_tokens`, `budgets`, `bank_connections`) and user columns are created automatically by
 `spring.jpa.hibernate.ddl-auto=update`.
 
 ## Running locally

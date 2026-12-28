@@ -3,7 +3,7 @@
 Last updated 2026-12-28. Covers both repositories:
 [ExpenseTrackerBE](https://github.com/seannxh/ExpenseTrackerBE) (API) and
 [ExpenseTrackerFE](https://github.com/seannxh/ExpenseTrackerFE) (web app).
-Everything described as built is in open pull requests until they are merged (see [Status](#8-status)).
+Live at https://ledgerly-tracker-seven.vercel.app, with the API on Render.
 
 ## 1. What the product does
 
@@ -14,17 +14,18 @@ backs its answers with the expenses they came from.
 
 | The user wants to | Ledgerly offers |
 |---|---|
-| Record spending quickly | Photo or screenshot of a receipt, a bank or card CSV, a sentence such as "coffee 4 and lunch 12.50", or a short form |
+| Record spending quickly | A connected bank or card that adds purchases by itself, a photo or screenshot of a receipt, a bank or card CSV, a sentence such as "coffee 4 and lunch 12.50", or a short form |
 | Know where they stand | Money left this month, pace against last month, spending by kind and by category |
 | Stay within limits | Monthly budgets, with a notice at 80% and another when over |
 | Notice what matters | A seven-day check-in, unusual purchases, rising categories, and charges that repeat every month |
-| Trust the answer | The expenses behind an insight or a chat answer are highlighted in yellow |
+| Trust the answer | The expenses behind an insight or a chat answer are one tap away, tinted so they stand out |
 
 **Principles**
 
 1. The AI never writes to the database. It proposes, and the app saves through the same validated endpoint as the form.
 2. Totals come from SQL or plain arithmetic, not from the model.
-3. Colour has fixed jobs: teal is the app, six colours are six kinds of spending, yellow means "the assistant is pointing at this".
+3. Colour has fixed jobs: teal is the app, six colours are six kinds of spending, and a pale yellow tint marks only the
+   expenses the user asked the assistant to show.
 
 ## 2. System overview
 
@@ -43,6 +44,9 @@ flowchart LR
   R --> DB[(MySQL)]
   AG --> LLM[OpenAI-compatible model]
   RS --> LLM
+  C --> BK[Bank import]
+  BK --> R
+  BK <--> PL[Plaid]
   SEC <--> G[Google sign-in]
   S --> M[SMTP mail]
 ```
@@ -53,7 +57,8 @@ flowchart LR
 | API | Java 17, Spring Boot 2.7, Spring Security, Spring Data JPA |
 | Data | MySQL in production, in-memory H2 in tests |
 | AI | Chat completions with tool calling and image input (default `gpt-4o-mini`) |
-| Hosting | API on AWS Elastic Beanstalk today, with a Render setup proposed in PR 2. Web app on S3 or Vercel |
+| Banks | Plaid (Link and Transactions) |
+| Hosting | API on Render from the `deploy/render` branch, web app on Vercel from `main`. The old AWS deploy workflow is disabled |
 
 The API is stateless apart from rate-limit counters, which live in memory. Running several copies would need shared
 counters (for example Redis).
@@ -70,6 +75,7 @@ counters (for example Redis).
 | `model` | Database entities only |
 | `dto` | Request and response bodies |
 | `agent` | Chat loop and receipt scanner. `agent.tools` has one class per tool, `agent.llm` hides the AI provider |
+| `bank` | Plaid client, encrypted bank connections, turning transactions into expenses |
 | `security` | JWT, Google sign-in, rate limits, CORS |
 | `mail`, `exception` | Email delivery, and one JSON shape for every error |
 
@@ -81,7 +87,7 @@ counters (for example Redis).
 | `features/auth` | Sign-in, sign-up, password reset, session, the HTTP client with token refresh |
 | `features/overview` | Monthly overview and charts |
 | `features/expenses` | Transactions, the add/edit form, shared expense state |
-| `features/budgets`, `features/import`, `features/assistant`, `features/settings` | One folder per feature |
+| `features/bank`, `features/budgets`, `features/import`, `features/assistant`, `features/settings` | One folder per feature |
 | `shared` | Building blocks with no feature knowledge |
 | `demo` | In-browser stand-in for the API, used by `npm run build:demo` |
 
@@ -93,6 +99,7 @@ New code goes in the feature it serves. Move something to `shared` only once two
 erDiagram
   USER ||--o{ EXPENSE : records
   USER ||--o{ BUDGET : sets
+  USER ||--o{ BANK_CONNECTION : connects
   USER ||--o{ REFRESH_TOKEN : holds
   USER ||--o{ PASSWORD_RESET_TOKEN : requests
   USER {
@@ -109,6 +116,13 @@ erDiagram
     double amount
     string category
     date date
+    string bankTransactionId UK "null unless matched to a bank"
+  }
+  BANK_CONNECTION {
+    long id
+    string institutionName
+    string encryptedAccessToken
+    string syncCursor "how far it has been read"
   }
   BUDGET {
     long id
@@ -155,8 +169,19 @@ The CSV is parsed in the browser, so the file itself never leaves the device. Th
 keep are sent. Card payments and transfers start unchecked because counting them would double the spending. The API skips rows
 that match an existing date, amount and title, so importing overlapping files is safe.
 
+### Bank
+
+The user signs in inside Plaid's own window, so Ledgerly never sees the bank password. The API stores an encrypted access token
+and, whenever the app opens, asks Plaid what changed since last time.
+
+- Only settled purchases become expenses. Pending amounts can still change, so a purchase can take a few days to appear.
+- Transfers, income, refunds and card payments are left out.
+- A purchase the user already scanned or typed (same amount, within four days) is matched instead of added again.
+- Disconnecting ends the access at Plaid. Expenses already added stay.
+
 ## 6. Security
 
+- Bank tokens are encrypted with AES-256-GCM using `BANK_TOKEN_KEY`, which lives outside the database.
 - Every query is scoped to the user in the verified token. Another user's data returns 404.
 - Access tokens last 2 hours. Refresh tokens last 7 days, are stored hashed and can be revoked.
 - A password reset ends every session immediately.
@@ -180,37 +205,25 @@ that match an existing date, amount and title, so importing overlapping files is
 
 ## 8. Status
 
-Merge in this order, the API first. Merging API PR 1 deploys to AWS, because `deploy.yml` runs on every push to `main`.
+Everything above is merged and deployed. Bank import stays hidden until `PLAID_CLIENT_ID`, `PLAID_SECRET` and `BANK_TOKEN_KEY` are
+set on Render.
 
-| Order | API pull request | Adds |
-|---|---|---|
-| 1 | [#1](https://github.com/seannxh/ExpenseTrackerBE/pull/1) | Account system, dashboard endpoints, security fixes |
-| 2 | [#2](https://github.com/seannxh/ExpenseTrackerBE/pull/2) | Docker and Render setup |
-| 3 | [#3](https://github.com/seannxh/ExpenseTrackerBE/pull/3) | Tests on every pull request |
-| 4 | [#4](https://github.com/seannxh/ExpenseTrackerBE/pull/4) | Expense agent with evidence, several drafts and time zones |
-| 5 | [#5](https://github.com/seannxh/ExpenseTrackerBE/pull/5) | Receipts, statement import, budgets |
-| 6 | [#6](https://github.com/seannxh/ExpenseTrackerBE/pull/6) | This document and tidier packages |
+To release the API, update `deploy/render` from `main`. Pointing Render at `main` instead would remove that step.
 
-| Order | Web pull request | Adds |
-|---|---|---|
-| 1 | [#6](https://github.com/seannxh/ExpenseTrackerFE/pull/6) | Confirming drafted expenses |
-| 2 | [#7](https://github.com/seannxh/ExpenseTrackerFE/pull/7) | Redesign |
-| 3 | [#8](https://github.com/seannxh/ExpenseTrackerFE/pull/8) | Receipts, import, budgets, weekly check-in |
-| 4 | [#9](https://github.com/seannxh/ExpenseTrackerFE/pull/9) | Feature folders and the first tests |
-
-**Tested:** API unit and integration tests, web unit tests, and the real app in Chrome against the real API with an in-memory
-database and a scripted AI stand-in. **Not yet tested:** a live AI model, MySQL, Google sign-in, real email, and the Docker image.
+**Tested:** API unit and integration tests, web unit tests, and the real app in Chrome. On the live site: sign-up, expenses, import,
+budgets, chat and a receipt photo with the real AI model and database. **Not yet tested:** Plaid with real keys, a completed Google
+sign-in, and real email.
 
 ## 9. Where it could go
 
-### Next: automatic bank import
-Plaid can deliver card transactions without any typing. Its [Trial plan](https://support.plaid.com/hc/en-us/articles/39994173227159-What-is-the-Plaid-Trial-plan)
-covers new US and Canada teams with up to 10 connected accounts at no cost, which is enough to prove the idea. It needs a Plaid
-account, encrypted storage for access tokens, a webhook, and the duplicate check that import already uses.
+### Next: from Plaid's test banks to real ones
+Set `PLAID_BASE_URL=https://production.plaid.com` with the production secret. Plaid's
+[Trial plan](https://support.plaid.com/hc/en-us/articles/39994173227159-What-is-the-Plaid-Trial-plan) covers new US and Canada teams
+with up to 10 connections at no cost, and disconnecting one does not free its slot. Before inviting the public, publish a privacy
+policy, and add Plaid webhooks so purchases arrive while the app is closed.
 
-Reading Gmail directly is a poor first step: Google requires a [yearly outside security assessment](https://support.google.com/cloud/answer/13465431)
-for apps that handle that data on a server. A private address that users forward receipts to might avoid this and could reuse the
-receipt scanner.
+Reading Gmail for receipts is a poor next step: Google requires a
+[yearly outside security assessment](https://support.google.com/cloud/answer/13465431) for apps that handle that data on a server.
 
 ### Later: a savings community
 A place to share deals and compare what people pay, for insurance and similar bills. A sensible order:

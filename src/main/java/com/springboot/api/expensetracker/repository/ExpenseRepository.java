@@ -33,6 +33,14 @@ public interface ExpenseRepository extends JpaRepository<ExpenseModel, Long>, Jp
                                  @Param("start") LocalDate start,
                                  @Param("end") LocalDate end);
 
+    Optional<ExpenseModel> findByUserAndBankTransactionId(UserModel user, String bankTransactionId);
+
+    List<ExpenseModel> findByUserAndBankTransactionIdIsNullAndDateBetween(UserModel user, LocalDate start, LocalDate end);
+
+    /** Rows of [title, category], oldest first. */
+    @Query("select e.title, e.category from ExpenseModel e where e.user = :user order by e.date, e.id")
+    List<Object[]> titlesAndCategories(@Param("user") UserModel user);
+
     @Query("select e.id from ExpenseModel e where e.user = :user and e.date between :start and :end "
             + "and (:category is null or lower(e.category) = :category) order by e.date desc, e.id desc")
     List<Long> findIds(@Param("user") UserModel user,
