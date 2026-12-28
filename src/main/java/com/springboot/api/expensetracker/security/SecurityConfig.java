@@ -37,6 +37,7 @@ public class SecurityConfig {
     private final int authLimit;
     private final int resetLimit;
     private final int chatLimit;
+    private final int dealsLimit;
     private final int trustedPublicProxies;
     private final UserRepository userRepository;
 
@@ -48,6 +49,7 @@ public class SecurityConfig {
                           @Value("${app.security.rate-limit.auth-per-minute:10}") int authLimit,
                           @Value("${app.security.rate-limit.reset-per-minute:5}") int resetLimit,
                           @Value("${app.security.rate-limit.chat-per-minute:20}") int chatLimit,
+                          @Value("${app.security.rate-limit.deals-per-minute:5}") int dealsLimit,
                           @Value("${app.security.trusted-public-proxies:0}") int trustedPublicProxies,
                           UserRepository userRepository) {
         this.successHandler = successHandler;
@@ -58,6 +60,7 @@ public class SecurityConfig {
         this.authLimit = authLimit;
         this.resetLimit = resetLimit;
         this.chatLimit = chatLimit;
+        this.dealsLimit = dealsLimit;
         this.trustedPublicProxies = trustedPublicProxies;
         this.userRepository = userRepository;
     }
@@ -130,6 +133,7 @@ public class SecurityConfig {
                 "/api/chat", new RateLimiter(chatLimit, minute),
                 "/api/receipts/scan", new RateLimiter(chatLimit, minute),
                 "/api/bank/sync", new RateLimiter(chatLimit, minute),
-                "/api/bank/link-token", new RateLimiter(chatLimit, minute));
+                "/api/bank/link-token", new RateLimiter(chatLimit, minute),
+                "/api/deals", new RateLimiter(dealsLimit, minute));
     }
 }
