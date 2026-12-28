@@ -59,6 +59,13 @@ public class WatchedItem {
 
     private Instant lowestSeenAt;
 
+    /** The low price the last drop email was about, so the same drop isn't emailed twice. */
+    @Column(precision = 12, scale = 2)
+    private BigDecimal dropEmailedPrice;
+
+    /** The claim deadline the last reminder email was about. A new deadline (return after price adjust) gets its own. */
+    private LocalDate reminderSentFor;
+
     @Column(nullable = false)
     private Instant createdAt;
 }

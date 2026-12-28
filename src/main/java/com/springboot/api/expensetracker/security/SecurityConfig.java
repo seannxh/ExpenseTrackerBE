@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -40,6 +41,8 @@ public class SecurityConfig {
     private final int dealsLimit;
     private final int trustedPublicProxies;
     private final UserRepository userRepository;
+    private final JdbcTemplate jdbc;
+    private final boolean countInDatabase;
 
     public SecurityConfig(CustomOAuth2SuccessHandler successHandler,
                           JwtUtils jwtUtils,
@@ -51,7 +54,9 @@ public class SecurityConfig {
                           @Value("${app.security.rate-limit.chat-per-minute:20}") int chatLimit,
                           @Value("${app.security.rate-limit.deals-per-minute:5}") int dealsLimit,
                           @Value("${app.security.trusted-public-proxies:0}") int trustedPublicProxies,
-                          UserRepository userRepository) {
+                          UserRepository userRepository,
+                          JdbcTemplate jdbc,
+                          @Value("${app.security.rate-limit.store:database}") String rateLimitStore) {
         this.successHandler = successHandler;
         this.jwtUtils = jwtUtils;
         this.objectMapper = objectMapper;
@@ -63,6 +68,8 @@ public class SecurityConfig {
         this.dealsLimit = dealsLimit;
         this.trustedPublicProxies = trustedPublicProxies;
         this.userRepository = userRepository;
+        this.jdbc = jdbc;
+        this.countInDatabase = !"memory".equalsIgnoreCase(rateLimitStore.trim());
     }
 
     @Bean
@@ -138,7 +145,10 @@ public class SecurityConfig {
                 "/api/deals", perMinute(dealsLimit));
     }
 
-    private static RateLimiter perMinute(int requests) {
-        return new RateLimiter(requests, Duration.ofMinutes(1));
+    /** Counted in the database by default, so the limit holds across servers. "memory" counts per server. */
+    private RateLimiter perMinute(int requests) {
+        return countInDatabase
+                ? new DatabaseRateLimiter(jdbc, requests, Duration.ofMinutes(1))
+                : new InMemoryRateLimiter(requests, Duration.ofMinutes(1));
     }
 }
