@@ -24,7 +24,7 @@ backs its answers with the expenses they came from.
 
 1. The AI never writes to the database. It proposes, and the app saves through the same validated endpoint as the form.
 2. Totals come from SQL or plain arithmetic, not from the model.
-3. Colour has fixed jobs: teal is the app, six colours are six kinds of spending, and a pale yellow tint marks only the
+3. Colour has fixed jobs: warm wood brown is the app, six colours are six kinds of spending, and a pale yellow tint marks only the
    expenses the user asked the assistant to show.
 
 ## 2. System overview
