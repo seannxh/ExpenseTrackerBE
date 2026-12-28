@@ -93,6 +93,7 @@ Only Confirm calls the normal `POST /api/expenses/create` endpoint.
 - Tool errors (bad date, unknown category) go back to the model as readable JSON instead of crashing.
 - Client-sent chat history is limited to user/assistant text, so it can't inject system prompts.
 - OpenAI calls have connect/read timeouts.
+- Per-user rate limit on `/api/chat` (returns `429` when exceeded).
 
 **Config**
 
@@ -100,6 +101,7 @@ Only Confirm calls the normal `POST /api/expenses/create` endpoint.
 |---|---|---|
 | `OPENAI_API_KEY` | (required) | OpenAI key |
 | `OPENAI_MODEL` | `gpt-4o-mini` | Model used by the agent |
+| `CHAT_RATE_LIMIT_PER_MINUTE` | `20` | Max chat messages per user per minute (429 after that) |
 
 **Request / response**
 ```json

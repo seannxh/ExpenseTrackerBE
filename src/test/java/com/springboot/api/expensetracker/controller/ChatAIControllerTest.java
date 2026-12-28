@@ -1,6 +1,7 @@
 package com.springboot.api.expensetracker.controller;
 
 import com.springboot.api.expensetracker.agent.AgentReply;
+import com.springboot.api.expensetracker.agent.ChatRateLimiter;
 import com.springboot.api.expensetracker.service.ChatAiService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,12 +28,15 @@ class ChatAIControllerTest {
     private static final String EMAIL = "test@example.com";
 
     private ChatAiService chatService;
+    private ChatRateLimiter rateLimiter;
     private MockMvc mvc;
 
     @BeforeEach
     void setup() {
         chatService = mock(ChatAiService.class);
-        mvc = MockMvcBuilders.standaloneSetup(new ChatAIController(chatService)).build();
+        rateLimiter = mock(ChatRateLimiter.class);
+        when(rateLimiter.tryAcquire(anyString())).thenReturn(true);
+        mvc = MockMvcBuilders.standaloneSetup(new ChatAIController(chatService, rateLimiter)).build();
     }
 
     private static UsernamePasswordAuthenticationToken auth() {
@@ -72,5 +76,18 @@ class ChatAIControllerTest {
                 .andExpect(jsonPath("$.pendingExpense").isEmpty());
 
         verify(chatService).chat(eq("budget tip?"), isNull(), eq(EMAIL));
+    }
+
+    @Test
+    void overRateLimit_returns429_andSkipsTheAgent() throws Exception {
+        when(rateLimiter.tryAcquire(EMAIL)).thenReturn(false);
+
+        mvc.perform(post("/api/chat")
+                        .principal(auth())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"message\":\"hello\"}"))
+                .andExpect(status().isTooManyRequests());
+
+        verifyNoInteractions(chatService);
     }
 }
