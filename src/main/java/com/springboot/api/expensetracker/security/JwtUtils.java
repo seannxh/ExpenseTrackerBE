@@ -63,10 +63,6 @@ public class JwtUtils {
         return refreshTtl;
     }
 
-    public Duration getAccessTtl() {
-        return accessTtl;
-    }
-
     private String build(String email, String type, Duration ttl, String jti, int version) {
         long now = System.currentTimeMillis();
         var builder = Jwts.builder()
@@ -83,6 +79,24 @@ public class JwtUtils {
 
     /** Returns the subject if the token is valid, unexpired and of the expected type; otherwise throws. */
     public String parseSubject(String token, String expectedType) {
+        return parseClaims(token, expectedType).getSubject();
+    }
+
+    /** Who an access token belongs to, and the user's token version when it was issued. */
+    public record AccessToken(String email, int version) {
+    }
+
+    /**
+     * Reads a valid, unexpired access token in one pass; otherwise throws.
+     * Tokens from before versions existed count as version 0.
+     */
+    public AccessToken parseAccessToken(String token) {
+        Claims claims = parseClaims(token, ACCESS);
+        Integer version = claims.get(VERSION_CLAIM, Integer.class);
+        return new AccessToken(claims.getSubject(), version == null ? 0 : version);
+    }
+
+    private Claims parseClaims(String token, String expectedType) {
         Claims claims = Jwts.parserBuilder()
                 .setSigningKey(key)
                 .build()
@@ -91,17 +105,6 @@ public class JwtUtils {
         if (!expectedType.equals(claims.get(TYPE_CLAIM, String.class)) || claims.getSubject() == null) {
             throw new JwtException("Wrong token type");
         }
-        return claims.getSubject();
-    }
-
-    /** The user's token version when this token was issued. Tokens from before versions existed count as 0. */
-    public int tokenVersion(String token) {
-        Integer v = Jwts.parserBuilder().setSigningKey(key).build().parseClaimsJws(token).getBody()
-                .get(VERSION_CLAIM, Integer.class);
-        return v == null ? 0 : v;
-    }
-
-    public Key getKey() {
-        return key;
+        return claims;
     }
 }

@@ -17,6 +17,8 @@ import java.util.Collections;
 /** Authenticates requests carrying a valid access-token Bearer header; refresh tokens are rejected here. */
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
+    private static final String BEARER_PREFIX = "Bearer ";
+
     private final JwtUtils jwtUtils;
     private final UserRepository userRepository;
 
@@ -32,26 +34,33 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
 
         String authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
+        boolean alreadySignedIn = SecurityContextHolder.getContext().getAuthentication() != null;
 
-        if (authHeader != null && authHeader.startsWith("Bearer ")
-                && SecurityContextHolder.getContext().getAuthentication() == null) {
+        if (authHeader != null && authHeader.startsWith(BEARER_PREFIX) && !alreadySignedIn) {
             try {
-                String token = authHeader.substring(7);
-                String email = jwtUtils.parseSubject(token, JwtUtils.ACCESS);
-                int version = jwtUtils.tokenVersion(token);
-                // Bumping the user's token version cuts off access tokens that have not expired yet.
-                if (userRepository.findByEmailIgnoreCase(email).map(u -> u.tokenVersionOrZero() != version).orElse(false)) {
-                    throw new IllegalStateException("Token was revoked");
+                JwtUtils.AccessToken token = jwtUtils.parseAccessToken(authHeader.substring(BEARER_PREFIX.length()));
+                if (!isRevoked(token)) {
+                    signIn(token.email(), request);
                 }
-                UsernamePasswordAuthenticationToken authentication =
-                        new UsernamePasswordAuthenticationToken(email, null, Collections.emptyList());
-                authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                SecurityContextHolder.getContext().setAuthentication(authentication);
             } catch (Exception ignored) {
                 // Invalid or expired token: stay unauthenticated and let the entry point answer 401.
             }
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    /** Bumping the user's token version cuts off access tokens that have not expired yet. */
+    private boolean isRevoked(JwtUtils.AccessToken token) {
+        return userRepository.findByEmailIgnoreCase(token.email())
+                .map(user -> user.tokenVersionOrZero() != token.version())
+                .orElse(false);
+    }
+
+    private void signIn(String email, HttpServletRequest request) {
+        UsernamePasswordAuthenticationToken authentication =
+                new UsernamePasswordAuthenticationToken(email, null, Collections.emptyList());
+        authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+        SecurityContextHolder.getContext().setAuthentication(authentication);
     }
 }
