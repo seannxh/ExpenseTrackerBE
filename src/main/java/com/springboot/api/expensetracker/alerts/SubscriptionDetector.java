@@ -2,7 +2,9 @@ package com.springboot.api.expensetracker.alerts;
 
 import com.springboot.api.expensetracker.model.EntryKind;
 import com.springboot.api.expensetracker.model.ExpenseModel;
+import com.springboot.api.expensetracker.model.Money;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -20,7 +22,7 @@ public final class SubscriptionDetector {
     private static final int MIN_GAP_DAYS = 26;
     private static final int MAX_GAP_DAYS = 35;
     /** Prices can move a little (tax, a small raise) and still be the same subscription. */
-    private static final double PRICE_TOLERANCE = 0.10;
+    private static final BigDecimal PRICE_TOLERANCE = new BigDecimal("0.10");
     private static final Set<String> NOT_SUBSCRIPTIONS = Set.of("Rent", "Mortgage");
 
     private SubscriptionDetector() {
@@ -46,11 +48,12 @@ public final class SubscriptionDetector {
             ExpenseModel last = charges.get(charges.size() - 1);
             long gap = ChronoUnit.DAYS.between(previous.getDate(), last.getDate());
             boolean monthly = gap >= MIN_GAP_DAYS && gap <= MAX_GAP_DAYS;
-            boolean samePrice = Math.abs(last.getAmount() - previous.getAmount()) <= last.getAmount() * PRICE_TOLERANCE;
+            boolean samePrice = last.getAmount().subtract(previous.getAmount()).abs()
+                    .compareTo(last.getAmount().multiply(PRICE_TOLERANCE)) <= 0;
             LocalDate next = last.getDate().plusMonths(1);
             long until = ChronoUnit.DAYS.between(today, next);
             if (monthly && samePrice && until >= 0 && until <= withinDays) {
-                found.add(new Subscription(last.getTitle().trim(), last.getAmount(), last.getCategory(), last.getDate(), next));
+                found.add(new Subscription(last.getTitle().trim(), Money.of(last.getAmount()), last.getCategory(), last.getDate(), next));
             }
         }
         found.sort(Comparator.comparing(Subscription::nextCharge).thenComparing(Subscription::title));

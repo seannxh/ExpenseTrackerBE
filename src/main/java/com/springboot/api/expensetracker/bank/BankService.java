@@ -4,6 +4,7 @@ import com.springboot.api.expensetracker.dto.ExpenseResponse;
 import com.springboot.api.expensetracker.exception.ApiException;
 import com.springboot.api.expensetracker.model.EntryKind;
 import com.springboot.api.expensetracker.model.ExpenseModel;
+import com.springboot.api.expensetracker.model.Money;
 import com.springboot.api.expensetracker.model.UserModel;
 import com.springboot.api.expensetracker.repository.ExpenseRepository;
 import com.springboot.api.expensetracker.repository.UserRepository;
@@ -13,7 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.math.RoundingMode;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -243,7 +244,7 @@ public class BankService {
                 EntryKind kind = kindOf(t);
                 Optional<ExpenseModel> same = manual.stream()
                         .filter(e -> e.getKind() == kind)
-                        .filter(e -> e.getAmount() != null && Math.abs(e.getAmount() - dollars(t)) < 0.005
+                        .filter(e -> e.getAmount() != null && e.getAmount().compareTo(dollars(t)) == 0
                                 && Math.abs(e.getDate().toEpochDay() - t.date().toEpochDay()) <= MATCH_DAYS)
                         .min(Comparator.comparingLong(e -> Math.abs(e.getDate().toEpochDay() - t.date().toEpochDay())));
                 if (same.isPresent()) { // already scanned, imported or typed in
@@ -287,8 +288,8 @@ public class BankService {
     }
 
     /** Always positive. Whether the money went out or came back is the row's kind. */
-    private static double dollars(PlaidClient.Transaction t) {
-        return t.amount().abs().setScale(2, RoundingMode.HALF_UP).doubleValue();
+    private static BigDecimal dollars(PlaidClient.Transaction t) {
+        return Money.of(t.amount().abs());
     }
 
     private static EntryKind kindOf(PlaidClient.Transaction t) {
