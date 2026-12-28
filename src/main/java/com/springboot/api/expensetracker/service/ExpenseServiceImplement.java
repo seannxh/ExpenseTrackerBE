@@ -54,6 +54,39 @@ public class ExpenseServiceImplement implements ExpenseService {
     }
 
     @Override
+    public ImportResult importExpenses(List<ExpenseRequest> rows, String email) {
+        UserModel user = requireUser(email);
+        LocalDate first = rows.stream().map(ExpenseRequest::date).min(Comparator.naturalOrder()).orElseThrow();
+        LocalDate last = rows.stream().map(ExpenseRequest::date).max(Comparator.naturalOrder()).orElseThrow();
+
+        // Counted, not just present: two identical coffees on one day are two real expenses.
+        Map<String, Integer> existing = new HashMap<>();
+        for (ExpenseModel e : expenseRepository.findAll(spec(user, new ExpenseFilter(first, last, null, null)))) {
+            existing.merge(importKey(e.getDate(), e.getAmount(), e.getTitle()), 1, Integer::sum);
+        }
+        List<ExpenseModel> added = new ArrayList<>();
+        for (ExpenseRequest row : rows) {
+            String key = importKey(row.date(), row.amount(), row.title());
+            int left = existing.getOrDefault(key, 0);
+            if (left > 0) {
+                existing.put(key, left - 1);
+                continue;
+            }
+            ExpenseModel expense = new ExpenseModel();
+            apply(expense, row);
+            expense.setUser(user);
+            added.add(expense);
+        }
+        return new ImportResult(expenseRepository.saveAll(added).stream().map(ExpenseResponse::from).toList(),
+                rows.size() - added.size());
+    }
+
+    private static String importKey(LocalDate date, Double amount, String title) {
+        return date + "|" + (amount == null ? "" : round(amount)) + "|"
+                + (title == null ? "" : title.trim().toLowerCase(Locale.ROOT));
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public ExpenseResponse getExpense(Long id, String email) {
         return ExpenseResponse.from(findOwned(id, requireUser(email)));

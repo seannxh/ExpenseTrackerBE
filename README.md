@@ -54,6 +54,9 @@ supported categories (case-insensitive input is normalised, e.g. `food` becomes 
 |---|---|---|
 | GET | `/expenses/myexpense?startDate&endDate&sort&search&page&size` | `sort` = `asc`/`desc` by date (default `desc`); `search` matches title or category. **No `page`/`size`: plain JSON array.** With either: `{content, page, size, totalElements, totalPages, first, last}` (default size 20, max 100, page starts at 0) |
 | POST | `/expenses/create` | body `{title, amount, category, date}`, returns 201 + expense |
+| POST | `/expenses/import` | `{expenses: [...]}` (max 1000), e.g. bank-statement rows. Skips rows already recorded; returns `{added, skipped}` |
+| POST | `/receipts/scan` | multipart `image` (JPEG/PNG/WebP, max 6 MB) and optional `timezone`. Returns `{expense, needsReview}`; saves nothing and never stores the image. Needs `OPENAI_API_KEY` and a model that accepts images |
+| GET / PUT | `/budgets` | monthly limits `[{category, amount}]`; PUT one `{category, amount}`, 0 removes it |
 | GET | `/expenses/{id}` | 404 if it is not yours |
 | PUT | `/expenses/{id}` | same body as create |
 | DELETE | `/expenses/{id}` | returns the text `Expense deleted` |
@@ -139,7 +142,8 @@ Optional:
 |---|---|---|
 | `DB_URL` | the existing RDS URL | JDBC URL |
 | `OPENAI_API_KEY` | empty | Enables `/chat` (without it chat says it is not configured) |
-| `OPENAI_MODEL` | `gpt-4o-mini` | Model used by the chat agent (must support tool calling) |
+| `OPENAI_MODEL` | `gpt-4o-mini` | Model used by the chat agent (must support tool calling, and images for receipt scanning) |
+| `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Any OpenAI-compatible endpoint |
 | `AGENT_MAX_STEPS` | `6` | Max model round-trips per chat message; caps latency and API spend |
 | `OAUTH2_SUCCESS_PATH` / `OAUTH2_FAILURE_PATH` / `RESET_PASSWORD_PATH` | `/oauth2/success` / `/login?error=oauth` / `/reset-password` | Frontend routes |
 | `JWT_ACCESS_MINUTES` / `JWT_REFRESH_DAYS` | `120` / `7` | Token lifetimes |

@@ -11,6 +11,7 @@ import com.springboot.api.expensetracker.dto.ChatResponse;
 import com.springboot.api.expensetracker.dto.ExpenseDraft;
 import com.springboot.api.expensetracker.model.ChatAiModel;
 import com.springboot.api.expensetracker.service.ChatAiService;
+import com.springboot.api.expensetracker.service.UserClock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,9 +19,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
-import java.time.DateTimeException;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -72,7 +71,7 @@ public class ExpenseAgentService implements ChatAiService {
             return ChatResponse.text(NOT_CONFIGURED_REPLY);
         }
 
-        LocalDate today = todayIn(timezone);
+        LocalDate today = UserClock.today(timezone, clock);
         List<Map<String, Object>> conversation = new ArrayList<>();
         conversation.add(message("system", systemPrompt(today)));
         conversation.addAll(sanitize(history));
@@ -113,15 +112,6 @@ public class ExpenseAgentService implements ChatAiService {
     /** Highlighting everything points at nothing, so broad answers cite no rows. */
     private static List<Long> citable(Set<Long> ids) {
         return ids.size() > MAX_CITED ? List.of() : List.copyOf(ids);
-    }
-
-    private LocalDate todayIn(String timezone) {
-        try {
-            return timezone == null || timezone.isBlank() ? LocalDate.now(clock)
-                    : LocalDate.now(clock.withZone(ZoneId.of(timezone.trim())));
-        } catch (DateTimeException e) {
-            return LocalDate.now(clock);
-        }
     }
 
     private static String systemPrompt(LocalDate today) {

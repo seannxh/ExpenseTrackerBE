@@ -24,27 +24,35 @@ import java.util.Map;
 public class OpenAiChatCompletionClient implements ChatCompletionClient {
 
     private static final Logger log = LoggerFactory.getLogger(OpenAiChatCompletionClient.class);
-    static final String COMPLETIONS_URL = "https://api.openai.com/v1/chat/completions";
+    private static final String DEFAULT_BASE_URL = "https://api.openai.com/v1";
+    static final String COMPLETIONS_URL = DEFAULT_BASE_URL + "/chat/completions";
     /** Placeholder the deploy guide uses where a host insists on a value. */
     private static final String NOT_CONFIGURED = "not-configured";
 
     private final RestTemplate restTemplate;
     private final String apiKey;
     private final String model;
+    private final String completionsUrl;
 
     @Autowired
     public OpenAiChatCompletionClient(RestTemplateBuilder restTemplateBuilder,
                                       @Value("${openai.api.key:}") String apiKey,
-                                      @Value("${openai.model:gpt-4o-mini}") String model) {
+                                      @Value("${openai.model:gpt-4o-mini}") String model,
+                                      @Value("${openai.base-url:" + DEFAULT_BASE_URL + "}") String baseUrl) {
         this(restTemplateBuilder
                         .setConnectTimeout(Duration.ofSeconds(5))
                         .setReadTimeout(Duration.ofSeconds(30))
                         .build(),
-                apiKey, model);
+                apiKey, model, baseUrl.replaceAll("/+$", "") + "/chat/completions");
     }
 
     /** Visible for testing: lets tests bind a MockRestServiceServer to the RestTemplate. */
     OpenAiChatCompletionClient(RestTemplate restTemplate, String apiKey, String model) {
+        this(restTemplate, apiKey, model, COMPLETIONS_URL);
+    }
+
+    private OpenAiChatCompletionClient(RestTemplate restTemplate, String apiKey, String model, String completionsUrl) {
+        this.completionsUrl = completionsUrl;
         this.restTemplate = restTemplate;
         this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.model = model;
@@ -72,7 +80,7 @@ public class OpenAiChatCompletionClient implements ChatCompletionClient {
 
         Map<String, Object> response;
         try {
-            response = restTemplate.postForObject(COMPLETIONS_URL, new HttpEntity<>(body, headers), Map.class);
+            response = restTemplate.postForObject(completionsUrl, new HttpEntity<>(body, headers), Map.class);
         } catch (HttpClientErrorException e) {
             throw classify(e);
         } catch (RestClientException e) {
