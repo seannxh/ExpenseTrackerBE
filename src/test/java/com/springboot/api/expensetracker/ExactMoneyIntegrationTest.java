@@ -42,8 +42,8 @@ class ExactMoneyIntegrationTest {
     void signUp() throws Exception {
         String body = json.writeValueAsString(Map.of("name", "Cents", "email", "c" + UUID.randomUUID() + "@example.com", "password", "Password1"));
         String r = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        bearer = "Bearer " + json.readTree(r).get("token").asText();
+                .andExpect(status().isOk()).andReturn().getResponse().getCookie("session").getValue();
+        bearer = "Bearer " + r;
     }
 
     private String create(String amount) throws Exception {

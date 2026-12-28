@@ -55,8 +55,8 @@ class CommunityRepliesAndModerationIntegrationTest {
     private String signUp(String name, String email) throws Exception {
         String body = json.writeValueAsString(Map.of("name", name, "email", email, "password", "Password1"));
         String r = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        return "Bearer " + json.readTree(r).get("token").asText();
+                .andExpect(status().isOk()).andReturn().getResponse().getCookie("session").getValue();
+        return "Bearer " + r;
     }
 
     private String signUp(String name) throws Exception {
@@ -68,7 +68,7 @@ class CommunityRepliesAndModerationIntegrationTest {
         String body = json.writeValueAsString(Map.of("email", "reviewer@example.com", "password", "Password1"));
         var r = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(body)).andReturn();
         if (r.getResponse().getStatus() == 200) {
-            return "Bearer " + json.readTree(r.getResponse().getContentAsString()).get("token").asText();
+            return "Bearer " + r.getResponse().getCookie("session").getValue();
         }
         return signUp("Rae Reviewer", "reviewer@example.com");
     }
