@@ -50,7 +50,7 @@ class CookieAuthIntegrationTest {
         MvcResult r = mvc.perform(jsonPost("/api/auth/signup",
                         Map.of("name", "Browser User", "email", email, "password", "Password1")))
                 .andExpect(status().isOk()).andReturn();
-        return new Browser(r.getResponse().getCookie("access_token"), r.getResponse().getCookie("refresh_token"));
+        return new Browser(r.getResponse().getCookie("session"), r.getResponse().getCookie("refresh"));
     }
 
     /** What the frontend does before its first change: fetch the CSRF cookie and copy it into the header. */
@@ -99,7 +99,16 @@ class CookieAuthIntegrationTest {
     }
 
     @Test
-    void refreshAndLogoutUseTheRefreshCookie() throws Exception {
+    void cookiesLastTwoHoursAndThirtyDays() throws Exception {
+        Browser b = signUp(email());
+        assertEquals(2 * 60 * 60, b.access().getMaxAge());
+        assertEquals("/api", b.access().getPath());
+        assertEquals(30 * 24 * 60 * 60, b.refresh().getMaxAge());
+        assertEquals("/api/auth", b.refresh().getPath());
+    }
+
+    @Test
+    void refreshSwapsBothIdsAndLogoutEndsTheSession() throws Exception {
         Browser b = signUp(email());
         Cookie csrf = csrfCookie();
 
@@ -108,16 +117,38 @@ class CookieAuthIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token").doesNotExist())
                 .andReturn();
-        Cookie newAccess = refreshed.getResponse().getCookie("access_token");
-        mvc.perform(get("/api/auth/me").cookie(newAccess)).andExpect(status().isOk());
+        Cookie newSession = refreshed.getResponse().getCookie("session");
+        Cookie newRefresh = refreshed.getResponse().getCookie("refresh");
+        assertNotEquals(b.refresh().getValue(), newRefresh.getValue(), "the refresh ID is rotated");
+        mvc.perform(get("/api/auth/me").cookie(newSession)).andExpect(status().isOk());
+        mvc.perform(get("/api/auth/me").cookie(b.access())).andExpect(status().isUnauthorized());
 
-        MvcResult out = mvc.perform(post("/api/auth/logout").cookie(b.refresh(), csrf)
+        MvcResult out = mvc.perform(post("/api/auth/logout").cookie(newSession, newRefresh, csrf)
                         .header("X-XSRF-TOKEN", csrf.getValue()))
                 .andExpect(status().isOk()).andReturn();
-        assertEquals(0, out.getResponse().getCookie("access_token").getMaxAge(), "logout deletes the cookies");
-        assertEquals(0, out.getResponse().getCookie("refresh_token").getMaxAge());
+        assertEquals(0, out.getResponse().getCookie("session").getMaxAge(), "logout deletes the cookies");
+        assertEquals(0, out.getResponse().getCookie("refresh").getMaxAge());
 
+        mvc.perform(get("/api/auth/me").cookie(newSession)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/refresh").cookie(newRefresh, csrf).header("X-XSRF-TOKEN", csrf.getValue()))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void reusingAnOldRefreshIdEndsEverySession() throws Exception {
+        Browser b = signUp(email());
+        Cookie csrf = csrfCookie();
+        MvcResult refreshed = mvc.perform(post("/api/auth/refresh").cookie(b.refresh(), csrf)
+                        .header("X-XSRF-TOKEN", csrf.getValue()))
+                .andExpect(status().isOk()).andReturn();
+        Cookie newSession = refreshed.getResponse().getCookie("session");
+        Cookie newRefresh = refreshed.getResponse().getCookie("refresh");
+
+        // The old refresh ID coming back means someone else has a copy of it.
         mvc.perform(post("/api/auth/refresh").cookie(b.refresh(), csrf).header("X-XSRF-TOKEN", csrf.getValue()))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/auth/me").cookie(newSession)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/refresh").cookie(newRefresh, csrf).header("X-XSRF-TOKEN", csrf.getValue()))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -129,7 +160,7 @@ class CookieAuthIntegrationTest {
                                 Map.of("currentPassword", "Password1", "newPassword", "Another123"))
                         .cookie(b.access(), csrf).header("X-XSRF-TOKEN", csrf.getValue()))
                 .andExpect(status().isOk()).andReturn();
-        assertEquals(0, r.getResponse().getCookie("access_token").getMaxAge());
+        assertEquals(0, r.getResponse().getCookie("session").getMaxAge());
         mvc.perform(get("/api/auth/me").cookie(b.access())).andExpect(status().isUnauthorized());
     }
 
@@ -143,7 +174,7 @@ class CookieAuthIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value(email))
                 .andReturn();
-        mvc.perform(get("/api/auth/me").cookie(r.getResponse().getCookie("access_token"))).andExpect(status().isOk());
+        mvc.perform(get("/api/auth/me").cookie(r.getResponse().getCookie("session"))).andExpect(status().isOk());
 
         mvc.perform(jsonPost("/api/auth/oauth/exchange", Map.of("code", code)))
                 .andExpect(status().isUnauthorized());

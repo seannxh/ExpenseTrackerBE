@@ -14,8 +14,8 @@ import java.time.Duration;
  * Keeps the sign-in tokens in HttpOnly cookies, so JavaScript on the page (including an injected script) can't read them.
  *
  * <ul>
- *   <li>{@code access_token}: sent with every {@code /api} request.</li>
- *   <li>{@code refresh_token}: sent only to {@code /api/auth}, where refresh and logout live.</li>
+ *   <li>{@code session}: the session ID, sent with every {@code /api} request. Lasts 2 hours by default.</li>
+ *   <li>{@code refresh}: the refresh ID, sent only to {@code /api/auth}, where refresh and logout live. 30 days.</li>
  * </ul>
  *
  * Because the browser now sends these cookies by itself, state-changing requests also need a CSRF token
@@ -24,37 +24,32 @@ import java.time.Duration;
 @Component
 public class AuthCookies {
 
-    public static final String ACCESS_COOKIE = "access_token";
-    public static final String REFRESH_COOKIE = "refresh_token";
-    private static final String ACCESS_PATH = "/api";
+    public static final String SESSION_COOKIE = "session";
+    public static final String REFRESH_COOKIE = "refresh";
+    private static final String SESSION_PATH = "/api";
     private static final String REFRESH_PATH = "/api/auth";
 
     private final boolean secure;
     private final String sameSite;
-    private final Duration accessTtl;
-    private final Duration refreshTtl;
+    private final SessionService sessionService;
 
     public AuthCookies(@Value("${app.auth.cookie.secure:true}") boolean secure,
                        @Value("${app.auth.cookie.same-site:Lax}") String sameSite,
-                       @Value("${jwt.access-minutes:120}") long accessMinutes,
-                       @Value("${jwt.refresh-days:7}") long refreshDays) {
+                       SessionService sessionService) {
         this.secure = secure;
         this.sameSite = sameSite;
-        this.accessTtl = Duration.ofMinutes(accessMinutes);
-        this.refreshTtl = Duration.ofDays(refreshDays);
+        this.sessionService = sessionService;
     }
 
-    public void writeAccess(HttpServletResponse response, String accessToken) {
-        add(response, ACCESS_COOKIE, accessToken, ACCESS_PATH, accessTtl);
-    }
-
-    public void writeRefresh(HttpServletResponse response, String refreshToken) {
-        add(response, REFRESH_COOKIE, refreshToken, REFRESH_PATH, refreshTtl);
+    /** Hands the browser both IDs. Each cookie lives exactly as long as its ID does on the server. */
+    public void write(HttpServletResponse response, SessionService.Tokens tokens) {
+        add(response, SESSION_COOKIE, tokens.sessionId(), SESSION_PATH, sessionService.sessionTtl());
+        add(response, REFRESH_COOKIE, tokens.refreshId(), REFRESH_PATH, sessionService.refreshTtl());
     }
 
     /** Signs the browser out: an empty cookie with no lifetime tells it to delete the old one. */
     public void clear(HttpServletResponse response) {
-        add(response, ACCESS_COOKIE, "", ACCESS_PATH, Duration.ZERO);
+        add(response, SESSION_COOKIE, "", SESSION_PATH, Duration.ZERO);
         add(response, REFRESH_COOKIE, "", REFRESH_PATH, Duration.ZERO);
     }
 
@@ -73,7 +68,7 @@ public class AuthCookies {
     }
 
     public static boolean hasSessionCookie(HttpServletRequest request) {
-        return read(request, ACCESS_COOKIE) != null || read(request, REFRESH_COOKIE) != null;
+        return read(request, SESSION_COOKIE) != null || read(request, REFRESH_COOKIE) != null;
     }
 
     private void add(HttpServletResponse response, String name, String value, String path, Duration maxAge) {

@@ -5,8 +5,8 @@ import com.springboot.api.expensetracker.mail.EmailSender;
 import com.springboot.api.expensetracker.model.PasswordResetToken;
 import com.springboot.api.expensetracker.model.UserModel;
 import com.springboot.api.expensetracker.repository.PasswordResetTokenRepository;
-import com.springboot.api.expensetracker.repository.RefreshTokenRepository;
 import com.springboot.api.expensetracker.repository.UserRepository;
+import com.springboot.api.expensetracker.security.SessionService;
 import com.springboot.api.expensetracker.security.TokenHasher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,7 +26,7 @@ public class PasswordResetService {
 
     private final UserRepository userRepository;
     private final PasswordResetTokenRepository tokenRepository;
-    private final RefreshTokenRepository refreshTokenRepository;
+    private final SessionService sessions;
     private final PasswordEncoder passwordEncoder;
     private final EmailSender emailSender;
     private final String frontendUrl;
@@ -35,7 +35,7 @@ public class PasswordResetService {
 
     public PasswordResetService(UserRepository userRepository,
                                 PasswordResetTokenRepository tokenRepository,
-                                RefreshTokenRepository refreshTokenRepository,
+                                SessionService sessions,
                                 PasswordEncoder passwordEncoder,
                                 EmailSender emailSender,
                                 @Value("${app.frontend.url}") String frontendUrl,
@@ -43,7 +43,7 @@ public class PasswordResetService {
                                 @Value("${app.security.reset-token-minutes:30}") long ttlMinutes) {
         this.userRepository = userRepository;
         this.tokenRepository = tokenRepository;
-        this.refreshTokenRepository = refreshTokenRepository;
+        this.sessions = sessions;
         this.passwordEncoder = passwordEncoder;
         this.emailSender = emailSender;
         this.frontendUrl = frontendUrl.replaceAll("/+$", "");
@@ -101,9 +101,9 @@ public class PasswordResetService {
         user.setFailedLoginAttempts(0);
         user.setLockedUntil(null);
         user.setEmailVerified(true); // the link was only sent to this address
-        user.revokeAccessTokens();
         userRepository.save(user);
 
-        refreshTokenRepository.revokeAllForUser(user.getId());
+        // A reset usually means someone else may know the old password, so every session ends.
+        sessions.endAllFor(user.getId());
     }
 }

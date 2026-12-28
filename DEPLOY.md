@@ -24,18 +24,11 @@ Tables are created automatically on first start (`spring.jpa.hibernate.ddl-auto=
 |---|---|
 | `DB_URL` | the JDBC URL from step 1 |
 | `DB_USERNAME`, `DB_PASSWORD` | database credentials |
-| `JWT_SECRET` | **at least 64 random characters** (see below) |
 | `FRONTEND_URL` | your Vercel URL, e.g. `https://your-app.vercel.app` (no trailing slash) |
 | `CORS_ALLOWED_ORIGINS` | the same Vercel URL (comma-separate if you have several) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | from Google Cloud Console. Until you have them, enter `not-configured` (Render needs a value; Google login simply won't work yet) |
 | `OPENAI_API_KEY` | your OpenAI key. Enter `not-configured` to leave the assistant off (it then says it isn't set up) |
 | `OPENAI_MODEL` | optional (default `gpt-4o-mini`). Set it if OpenAI retires that model for your account |
-
-Generate a JWT secret in PowerShell:
-
-```powershell
-$chars = [char[]]'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'; -join (1..80 | ForEach-Object { Get-Random -InputObject $chars })
-```
 
 3. Deploy. When it is live, `https://<your-service>.onrender.com/actuator/health` should return `{"status":"UP"}`.
 

@@ -34,7 +34,7 @@ import java.util.Set;
 public class SecurityConfig {
 
     private final CustomOAuth2SuccessHandler successHandler;
-    private final JwtUtils jwtUtils;
+    private final SessionService sessionService;
     private final ObjectMapper objectMapper;
     private final String frontendUrl;
     private final String oauthFailurePath;
@@ -45,7 +45,7 @@ public class SecurityConfig {
     private final UserRepository userRepository;
 
     public SecurityConfig(CustomOAuth2SuccessHandler successHandler,
-                          JwtUtils jwtUtils,
+                          SessionService sessionService,
                           ObjectMapper objectMapper,
                           @Value("${app.frontend.url}") String frontendUrl,
                           @Value("${app.frontend.oauth2-failure-path:/login?error=oauth}") String oauthFailurePath,
@@ -55,7 +55,7 @@ public class SecurityConfig {
                           @Value("${app.security.trusted-public-proxies:0}") int trustedPublicProxies,
                           UserRepository userRepository) {
         this.successHandler = successHandler;
-        this.jwtUtils = jwtUtils;
+        this.sessionService = sessionService;
         this.objectMapper = objectMapper;
         this.frontendUrl = frontendUrl.replaceAll("/+$", "");
         this.oauthFailurePath = oauthFailurePath;
@@ -75,7 +75,7 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
                                                    @Qualifier("corsConfigurationSource") CorsConfigurationSource cors) throws Exception {
         // Filters are created here (not as @Beans) so Boot does not also register them as servlet filters.
-        JwtAuthenticationFilter jwtFilter = new JwtAuthenticationFilter(jwtUtils, userRepository);
+        SessionAuthenticationFilter sessionFilter = new SessionAuthenticationFilter(sessionService, userRepository);
         RateLimitFilter rateLimitFilter = new RateLimitFilter(rateLimits(), objectMapper, new ClientIpResolver(trustedPublicProxies));
 
         AuthenticationEntryPoint unauthorized = (req, res, ex) ->
@@ -105,7 +105,7 @@ public class SecurityConfig {
                                 "/actuator/health", "/actuator/health/**",
                                 "/oauth2/**", "/login/oauth2/**").permitAll()
                         // Only the credential-less auth endpoints are public; /me, /update, /change-password,
-                        // /delete require a valid access token.
+                        // /delete require a live session.
                         .antMatchers(HttpMethod.POST,
                                 "/api/auth/signup", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout",
                                 "/api/auth/oauth/exchange",
@@ -118,8 +118,8 @@ public class SecurityConfig {
                         .successHandler(successHandler)
                         .failureHandler(oauthFailure))
 
-                // JWT first, so the rate limiter knows who is calling.
-                .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
+                // Session first, so the rate limiter knows who is calling.
+                .addFilterBefore(sessionFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

@@ -7,8 +7,8 @@ import com.springboot.api.expensetracker.dto.SignupRequest;
 import com.springboot.api.expensetracker.dto.UpdateUserRequest;
 import com.springboot.api.expensetracker.exception.ApiException;
 import com.springboot.api.expensetracker.security.AuthCookies;
-import com.springboot.api.expensetracker.security.JwtUtils;
 import com.springboot.api.expensetracker.security.OAuthLoginCodes;
+import com.springboot.api.expensetracker.security.SessionService;
 import com.springboot.api.expensetracker.service.AuthService;
 import com.springboot.api.expensetracker.service.PasswordResetService;
 import org.springframework.http.ResponseEntity;
@@ -22,8 +22,9 @@ import javax.validation.Valid;
 import java.util.Map;
 
 /**
- * Sign-in endpoints. Tokens travel only in HttpOnly cookies (see {@link AuthCookies}); response bodies say who
- * signed in, never the tokens themselves, so a script on the page has nothing to steal.
+ * Sign-in endpoints. The session ID and refresh ID travel only in HttpOnly cookies (see {@link AuthCookies} and
+ * {@link SessionService}); response bodies say who signed in, never the IDs, so a script on the page has nothing
+ * to steal.
  */
 @RestController
 @RequestMapping("/api/auth")
@@ -33,15 +34,13 @@ public class AuthUserController {
     private final PasswordResetService passwordResetService;
     private final AuthCookies cookies;
     private final OAuthLoginCodes oauthCodes;
-    private final JwtUtils jwtUtils;
 
     public AuthUserController(AuthService authService, PasswordResetService passwordResetService,
-                              AuthCookies cookies, OAuthLoginCodes oauthCodes, JwtUtils jwtUtils) {
+                              AuthCookies cookies, OAuthLoginCodes oauthCodes) {
         this.authService = authService;
         this.passwordResetService = passwordResetService;
         this.cookies = cookies;
         this.oauthCodes = oauthCodes;
-        this.jwtUtils = jwtUtils;
     }
 
     @PostMapping("/signup")
@@ -62,27 +61,28 @@ public class AuthUserController {
         if (email == null) {
             throw ApiException.unauthorized("That sign-in link has expired. Please sign in again.");
         }
-        return signedIn(authService.issueTokensForEmail(email), response);
+        return signedIn(authService.startSessionForEmail(email), response);
     }
 
-    /** Uses the refresh cookie (or, for non-browser clients, a refreshToken in the body) to get a new access token. */
+    /**
+     * Swaps the refresh ID for a new session ID and a new refresh ID (the old refresh ID stops working).
+     * Browsers send the refresh cookie; other clients can put the refresh ID in the body.
+     */
     @PostMapping("/refresh")
     public Map<String, String> refresh(@RequestBody(required = false) AuthRequests.Refresh body,
                                        HttpServletRequest request, HttpServletResponse response) {
-        String refresh = refreshTokenFrom(request, body == null ? null : body.refreshToken());
-        if (refresh == null) {
-            throw ApiException.unauthorized("Invalid or expired refresh token");
-        }
-        return signedIn(authService.refreshToken(refresh), response);
+        String refresh = refreshIdFrom(request, body == null ? null : body.refreshToken());
+        return signedIn(authService.refresh(refresh), response);
     }
 
-    /** Public: holding the refresh token is proof enough to revoke it. allDevices needs a valid access token too. */
+    /** Public: holding a session ID or refresh ID is proof enough to end it. allDevices needs a live session too. */
     @PostMapping("/logout")
     public Map<String, String> logout(@RequestBody(required = false) AuthRequests.Logout body, Authentication auth,
                                       HttpServletRequest request, HttpServletResponse response) {
-        String refresh = refreshTokenFrom(request, body == null ? null : body.refreshToken());
+        String session = AuthCookies.read(request, AuthCookies.SESSION_COOKIE);
+        String refresh = refreshIdFrom(request, body == null ? null : body.refreshToken());
         boolean all = body != null && Boolean.TRUE.equals(body.allDevices());
-        authService.logout(refresh, all, auth == null ? null : auth.getName());
+        authService.logout(session, refresh, all, auth == null ? null : auth.getName());
         cookies.clear(response);
         return Map.of("message", "Logged out");
     }
@@ -131,15 +131,13 @@ public class AuthUserController {
         return ResponseEntity.ok("User deleted");
     }
 
-    /** Puts fresh tokens in cookies and tells the client who is signed in. */
-    private Map<String, String> signedIn(Map<String, String> tokens, HttpServletResponse response) {
-        String access = tokens.get("accessToken");
-        cookies.writeAccess(response, access);
-        cookies.writeRefresh(response, tokens.get("refreshToken"));
-        return Map.of("email", jwtUtils.parseSubject(access, JwtUtils.ACCESS));
+    /** Puts the new IDs in cookies and tells the client who is signed in. */
+    private Map<String, String> signedIn(SessionService.Tokens tokens, HttpServletResponse response) {
+        cookies.write(response, tokens);
+        return Map.of("email", authService.emailOf(tokens.userId()));
     }
 
-    private static String refreshTokenFrom(HttpServletRequest request, String fromBody) {
+    private static String refreshIdFrom(HttpServletRequest request, String fromBody) {
         String fromCookie = AuthCookies.read(request, AuthCookies.REFRESH_COOKIE);
         return fromCookie != null ? fromCookie : (fromBody == null || fromBody.isBlank() ? null : fromBody);
     }
