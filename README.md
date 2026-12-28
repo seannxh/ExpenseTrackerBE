@@ -74,9 +74,48 @@ supported categories (case-insensitive input is normalised, e.g. `food` becomes 
 `previousPeriod` is the equally long period right before the range; `changePercent` is `null` when it had no
 spending. Months without spending appear with `total: 0`. Ranges are limited to ~10 years.
 
-## Chat
+## Chat (AI expense agent)
 
-`POST /chat` (protected) with `{message}` (max 2000 chars) returns `{response}`.
+`POST /chat` (protected) is a **tool-calling agent**: the model receives the question plus a menu of tools,
+decides which to call, sees the results and repeats until it can answer (bounded by `AGENT_MAX_STEPS`).
+
+Request (`history` is optional, at most 20 `user`/`assistant` turns, oldest first):
+
+```json
+{ "message": "I spent 12.50 at Chipotle", "history": [{ "role": "user", "content": "hi" }] }
+```
+
+Response (`pendingExpense` is `null` unless the assistant drafted one):
+
+```json
+{ "response": "Chipotle, $12.50, Dining Out, Dec 20. Tap Confirm to save it.",
+  "pendingExpense": { "title": "Chipotle", "amount": 12.5, "category": "Dining Out", "date": "2026-12-20" } }
+```
+
+| Tool | Purpose | Writes? |
+|---|---|---|
+| `get_expenses` | List expenses by date range / category, newest first | No |
+| `get_spending_summary` | Total and per-category breakdown (aggregated in SQL) | No |
+| `draft_expense` | Validate a new expense with the same rules as `/expenses/create` | **No** |
+
+**Human in the loop:** the agent has no write access. A drafted expense is returned as `pendingExpense`;
+the frontend shows Confirm / Cancel and only Confirm calls `POST /expenses/create`.
+
+**Design**
+
+```
+ChatAIController ──▶ ExpenseAgentService (bounded loop)
+                         │            │
+                         ▼            ▼
+              ChatCompletionClient   ToolRegistry ──▶ AgentTool beans ──▶ ExpenseService ──▶ DB
+              (OpenAI adapter)
+```
+
+- `agent/llm`: provider port (`ChatCompletionClient`) + OpenAI adapter; failures are classified into
+  `LlmException` reasons (quota, rate limit, auth, rejected, unavailable) and mapped to safe user messages.
+- `agent/tools`: one class per tool behind the `AgentTool` interface; adding a tool is one new bean.
+  The registry never throws: bad arguments become `{"error": ...}` so the model can self-correct.
+- Tools run as the JWT user only; history is validated and sanitized so clients can't inject system or tool messages.
 
 ## Environment variables
 
@@ -96,6 +135,8 @@ Optional:
 |---|---|---|
 | `DB_URL` | the existing RDS URL | JDBC URL |
 | `OPENAI_API_KEY` | empty | Enables `/chat` (without it chat says it is not configured) |
+| `OPENAI_MODEL` | `gpt-4o-mini` | Model used by the chat agent (must support tool calling) |
+| `AGENT_MAX_STEPS` | `6` | Max model round-trips per chat message; caps latency and API spend |
 | `OAUTH2_SUCCESS_PATH` / `OAUTH2_FAILURE_PATH` / `RESET_PASSWORD_PATH` | `/oauth2/success` / `/login?error=oauth` / `/reset-password` | Frontend routes |
 | `JWT_ACCESS_MINUTES` / `JWT_REFRESH_DAYS` | `120` / `7` | Token lifetimes |
 | `MAX_FAILED_LOGINS` / `LOCKOUT_MINUTES` / `RESET_TOKEN_MINUTES` | `5` / `15` / `30` | Auth hardening |
