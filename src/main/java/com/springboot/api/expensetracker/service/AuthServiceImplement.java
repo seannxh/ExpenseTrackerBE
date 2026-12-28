@@ -250,8 +250,10 @@ public class AuthServiceImplement implements AuthService {
             throw ApiException.badRequest(StrongPassword.MESSAGE);
         }
         user.setPassword(passwordEncoder.encode(newPassword));
+        // Sign out every session, this one included: old access tokens stop working right away,
+        // and old refresh tokens can't mint new ones. The user signs in again with the new password.
+        user.revokeAccessTokens();
         userRepository.save(user);
-        // Sign out every other session so a stolen refresh token stops working.
         refreshTokenRepository.revokeAllForUser(user.getId());
     }
 
