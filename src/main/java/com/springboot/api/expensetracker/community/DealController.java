@@ -29,20 +29,22 @@ public class DealController {
     }
 
     @GetMapping
-    public PageResponse<DealPostResponse> feed(@RequestParam(required = false) String sort,
+    public DealFeedPage feed(@RequestParam(required = false) String sort,
                                                @RequestParam(required = false) String category,
                                                @RequestParam(required = false, defaultValue = "false") boolean video,
                                                @RequestParam(required = false) Integer page,
                                                @RequestParam(required = false) Integer size,
+                                               @RequestParam(required = false) String cursor,
                                                Authentication authentication) {
-        return deals.feed(sort, category, video, page, size, authentication.getName());
+        return deals.feed(sort, category, video, page, size, cursor, authentication.getName());
     }
 
     @GetMapping("/saved")
-    public PageResponse<DealPostResponse> saved(@RequestParam(required = false) Integer page,
+    public DealFeedPage saved(@RequestParam(required = false) Integer page,
                                                 @RequestParam(required = false) Integer size,
+                                                @RequestParam(required = false) String cursor,
                                                 Authentication authentication) {
-        return deals.saved(page, size, authentication.getName());
+        return deals.saved(page, size, cursor, authentication.getName());
     }
 
     @PutMapping("/{id}/save")

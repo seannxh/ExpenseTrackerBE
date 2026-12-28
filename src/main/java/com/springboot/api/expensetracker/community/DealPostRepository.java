@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -25,6 +26,38 @@ public interface DealPostRepository extends JpaRepository<DealPost, Long> {
     Page<DealPost> findLive(@Param("status") DealStatus status, @Param("category") String category,
                             @Param("today") LocalDate today, @Param("hiddenAuthors") Collection<Long> hiddenAuthors,
                             @Param("videoOnly") boolean videoOnly, Pageable pageable);
+
+    String LIVE = "p.status = :status and (:category is null or p.category = :category) "
+            + "and (p.expiresOn is null or p.expiresOn >= :today) and p.authorId not in :hiddenAuthors "
+            + "and (:videoOnly = false or p.videoUrl is not null)";
+
+    /** New sort, keyset paging: posts older than the cursor (createdAt, id). Pass a Pageable for the limit only. */
+    @Query("select p from DealPost p where " + LIVE + " and (:hasCursor = false or p.createdAt < :time "
+            + "or (p.createdAt = :time and p.id < :id)) order by p.createdAt desc, p.id desc")
+    List<DealPost> findLiveNewAfter(@Param("status") DealStatus status, @Param("category") String category,
+                                    @Param("today") LocalDate today, @Param("hiddenAuthors") Collection<Long> hiddenAuthors,
+                                    @Param("videoOnly") boolean videoOnly, @Param("hasCursor") boolean hasCursor,
+                                    @Param("time") Instant time, @Param("id") Long id, Pageable limit);
+
+    /** Top sort, keyset paging on (score, createdAt, id). Scores move, so the app drops any repeat it gets. */
+    @Query("select p from DealPost p where " + LIVE + " and (:hasCursor = false or p.score < :score "
+            + "or (p.score = :score and (p.createdAt < :time or (p.createdAt = :time and p.id < :id)))) "
+            + "order by p.score desc, p.createdAt desc, p.id desc")
+    List<DealPost> findLiveTopAfter(@Param("status") DealStatus status, @Param("category") String category,
+                                    @Param("today") LocalDate today, @Param("hiddenAuthors") Collection<Long> hiddenAuthors,
+                                    @Param("videoOnly") boolean videoOnly, @Param("hasCursor") boolean hasCursor,
+                                    @Param("score") int score, @Param("time") Instant time, @Param("id") Long id,
+                                    Pageable limit);
+
+    /** Saved, keyset paging on the save's (createdAt, id). Each row is {post, savedAt, saveId}. */
+    @Query("select p, s.createdAt, s.id from DealPost p, DealSave s where s.postId = p.id and s.userId = :userId "
+            + "and (p.status = :status or p.authorId = :userId) and p.authorId not in :hiddenAuthors "
+            + "and (:hasCursor = false or s.createdAt < :time or (s.createdAt = :time and s.id < :id)) "
+            + "order by s.createdAt desc, s.id desc")
+    List<Object[]> findSavedAfter(@Param("userId") Long userId, @Param("status") DealStatus status,
+                                  @Param("hiddenAuthors") Collection<Long> hiddenAuthors,
+                                  @Param("hasCursor") boolean hasCursor, @Param("time") Instant time,
+                                  @Param("id") Long id, Pageable limit);
 
     /** Your saved deals, newest save first, that you can still see. */
     @Query(value = "select p from DealPost p, DealSave s where s.postId = p.id and s.userId = :userId "
