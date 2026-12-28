@@ -5,6 +5,8 @@ import com.springboot.api.expensetracker.exception.ApiException;
 import com.springboot.api.expensetracker.model.UserModel;
 import com.springboot.api.expensetracker.repository.UserRepository;
 import com.springboot.api.expensetracker.service.ExpenseServiceImplement;
+import com.springboot.api.expensetracker.social.FriendService;
+import com.springboot.api.expensetracker.social.ProfileService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
@@ -25,7 +27,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -51,23 +52,29 @@ public class DealService {
     private final DealReportRepository reports;
     private final UserBlockRepository blocks;
     private final UserRepository users;
+    private final ProfileService profiles;
+    private final FriendService friends;
     private final int reportHideThreshold;
     private final Clock clock;
 
     @Autowired
     public DealService(DealPostRepository posts, DealVoteRepository votes, DealReportRepository reports,
-                       UserBlockRepository blocks, UserRepository users,
+                       UserBlockRepository blocks, UserRepository users, ProfileService profiles,
+                       FriendService friends,
                        @Value("${app.community.report-hide-threshold:" + DEFAULT_REPORT_HIDE_THRESHOLD + "}") int reportHideThreshold) {
-        this(posts, votes, reports, blocks, users, reportHideThreshold, Clock.systemUTC());
+        this(posts, votes, reports, blocks, users, profiles, friends, reportHideThreshold, Clock.systemUTC());
     }
 
     DealService(DealPostRepository posts, DealVoteRepository votes, DealReportRepository reports,
-                UserBlockRepository blocks, UserRepository users, int reportHideThreshold, Clock clock) {
+                UserBlockRepository blocks, UserRepository users, ProfileService profiles, FriendService friends,
+                int reportHideThreshold, Clock clock) {
         this.posts = posts;
         this.votes = votes;
         this.reports = reports;
         this.blocks = blocks;
         this.users = users;
+        this.profiles = profiles;
+        this.friends = friends;
         this.reportHideThreshold = Math.max(1, reportHideThreshold);
         this.clock = clock;
     }
@@ -180,13 +187,17 @@ public class DealService {
         }
     }
 
-    /** Hides every post by this post's author from the caller. The author isn't told. Blocking twice is a no-op. */
+    /**
+     * Hides every post by this post's author from the caller, and ends any friendship or friend request between
+     * them, the same as blocking from their profile. The author isn't told. Blocking twice is a no-op.
+     */
     public void blockAuthor(Long postId, String email) {
         UserModel me = requireUser(email);
         DealPost post = posts.findById(postId).orElseThrow(() -> ApiException.notFound("Deal not found"));
         if (post.getAuthorId().equals(me.getId())) {
             throw ApiException.badRequest("You can't block yourself.");
         }
+        friends.cutTies(me.getId(), post.getAuthorId());
         if (blocks.existsByBlockerIdAndBlockedId(me.getId(), post.getAuthorId())) {
             return;
         }
@@ -201,10 +212,10 @@ public class DealService {
     public List<BlockedUserResponse> blocked(String email) {
         UserModel me = requireUser(email);
         List<UserBlock> mine = blocks.findByBlockerIdOrderByCreatedAtDesc(me.getId());
-        Map<Long, UserModel> people = users.findAllById(mine.stream().map(UserBlock::getBlockedId).toList()).stream()
-                .collect(Collectors.toMap(UserModel::getId, Function.identity()));
+        Map<Long, String> names = profiles.usernamesOf(mine.stream().map(UserBlock::getBlockedId).toList());
         return mine.stream()
-                .map(b -> new BlockedUserResponse(b.getId(), firstName(people.get(b.getBlockedId())), b.getCreatedAt()))
+                .map(b -> new BlockedUserResponse(b.getId(),
+                        names.getOrDefault(b.getBlockedId(), ProfileService.UNKNOWN), b.getCreatedAt()))
                 .toList();
     }
 
@@ -323,21 +334,12 @@ public class DealService {
         Map<Long, Integer> myVotes = votes.findByUserIdAndPostIdIn(me.getId(), ids).stream()
                 .collect(Collectors.toMap(DealVote::getPostId, DealVote::getValue));
         Set<Long> authorIds = page.stream().map(DealPost::getAuthorId).collect(Collectors.toSet());
-        Map<Long, UserModel> authors = users.findAllById(authorIds).stream()
-                .collect(Collectors.toMap(UserModel::getId, Function.identity()));
+        Map<Long, String> authors = profiles.usernamesOf(authorIds);
         return page.stream().map(p -> new DealPostResponse(p.getId(), p.getTitle(), p.getBody(), p.getCategory(),
                 p.getStore(), p.getUrl(), p.getPrice(), p.getChannel(), p.getCity(), p.getExpiresOn(), p.getStatus(),
-                p.getScore(), p.getCommentCount(), firstName(authors.get(p.getAuthorId())),
+                p.getScore(), p.getCommentCount(), authors.getOrDefault(p.getAuthorId(), ProfileService.UNKNOWN),
                 p.getAuthorId().equals(me.getId()), myVotes.getOrDefault(p.getId(), 0),
                 p.getCreatedAt(), p.getUpdatedAt())).toList();
-    }
-
-    /** First word of the display name only; the email never leaves the server. */
-    static String firstName(UserModel user) {
-        if (user == null || user.getName() == null || user.getName().isBlank() || user.getName().contains("@")) {
-            return "Ledgerly user";
-        }
-        return user.getName().trim().split("\\s+")[0];
     }
 
     private static String clean(String s) {

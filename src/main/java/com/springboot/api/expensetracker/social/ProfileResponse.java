@@ -1,0 +1,12 @@
+package com.springboot.api.expensetracker.social;
+
+import java.time.Instant;
+
+/**
+ * The caller's own profile.
+ *
+ * @param canChangeUsernameAt null when they can change it now; otherwise the earliest time they can
+ * @param usernameChangeDays  how many days apart username changes must be
+ */
+public record ProfileResponse(String username, Instant canChangeUsernameAt, long usernameChangeDays) {
+}
