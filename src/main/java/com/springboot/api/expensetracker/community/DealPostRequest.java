@@ -22,6 +22,7 @@ public record DealPostRequest(
         BigDecimal price,
         @NotNull(message = "Say whether the deal is online or in store") DealChannel channel,
         @Size(max = MAX_CITY, message = "City is too long") String city,
+        @Size(max = MAX_URL, message = "Video link is too long") String videoUrl,
         LocalDate expiresOn) {
 
     public static final int MAX_TITLE = 120;
