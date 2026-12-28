@@ -1,5 +1,6 @@
 package com.springboot.api.expensetracker.social;
 
+import com.springboot.api.expensetracker.community.UserBlockRepository;
 import com.springboot.api.expensetracker.exception.ApiException;
 import com.springboot.api.expensetracker.model.UserModel;
 import com.springboot.api.expensetracker.repository.UserRepository;
@@ -38,20 +39,25 @@ public class ProfileService {
     private final UserProfileRepository profiles;
     private final UserRepository users;
     private final ProfileCreator creator;
+    private final FollowRepository follows;
+    private final UserBlockRepository blocks;
     private final Duration cooldown;
     private final Clock clock;
 
     @Autowired
     public ProfileService(UserProfileRepository profiles, UserRepository users, ProfileCreator creator,
+                          FollowRepository follows, UserBlockRepository blocks,
                           @Value("${app.social.username-change-cooldown:" + DEFAULT_COOLDOWN + "}") Duration cooldown) {
-        this(profiles, users, creator, cooldown, Clock.systemUTC());
+        this(profiles, users, creator, follows, blocks, cooldown, Clock.systemUTC());
     }
 
-    ProfileService(UserProfileRepository profiles, UserRepository users, ProfileCreator creator, Duration cooldown,
-                   Clock clock) {
+    ProfileService(UserProfileRepository profiles, UserRepository users, ProfileCreator creator,
+                   FollowRepository follows, UserBlockRepository blocks, Duration cooldown, Clock clock) {
         this.profiles = profiles;
         this.users = users;
         this.creator = creator;
+        this.follows = follows;
+        this.blocks = blocks;
         this.cooldown = cooldown.isNegative() ? Duration.ZERO : cooldown;
         this.clock = clock;
     }
@@ -176,7 +182,11 @@ public class ProfileService {
     }
 
     private ProfileResponse toResponse(UserProfile profile) {
-        return new ProfileResponse(profile.getUsername(), nextChangeAllowedAt(profile), cooldown.toDays());
+        Set<Long> hidden = new HashSet<>(blocks.findBlockedIds(profile.getUserId()));
+        hidden.addAll(blocks.findBlockerIds(profile.getUserId()));
+        hidden.add(-1L);
+        return new ProfileResponse(profile.getUsername(), nextChangeAllowedAt(profile), cooldown.toDays(),
+                follows.countFollowers(profile.getUserId(), hidden), follows.countFollowing(profile.getUserId(), hidden));
     }
 
     UserModel requireUser(String email) {

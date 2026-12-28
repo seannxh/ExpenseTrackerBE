@@ -19,11 +19,14 @@ public class SocialController {
     private final ProfileService profiles;
     private final FriendService friends;
     private final MessageService messages;
+    private final FollowService follows;
 
-    public SocialController(ProfileService profiles, FriendService friends, MessageService messages) {
+    public SocialController(ProfileService profiles, FriendService friends, MessageService messages,
+                            FollowService follows) {
         this.profiles = profiles;
         this.friends = friends;
         this.messages = messages;
+        this.follows = follows;
     }
 
     // ---------- Your profile ----------
@@ -50,9 +53,41 @@ public class SocialController {
         return friends.search(query, auth.getName());
     }
 
+    /** Someone's profile page: how you stand with them, and their follower and following counts. */
     @GetMapping("/people/{username}")
-    public PersonResponse person(@PathVariable String username, Authentication auth) {
-        return friends.person(username, auth.getName());
+    public PublicProfileResponse person(@PathVariable String username, Authentication auth) {
+        return follows.profile(username, auth.getName());
+    }
+
+    // ---------- Following ----------
+
+    @PostMapping("/people/{username}/follow")
+    public PublicProfileResponse follow(@PathVariable String username, Authentication auth) {
+        return follows.follow(username, auth.getName());
+    }
+
+    @DeleteMapping("/people/{username}/follow")
+    public PublicProfileResponse unfollow(@PathVariable String username, Authentication auth) {
+        return follows.unfollow(username, auth.getName());
+    }
+
+    /** Stops someone following you. */
+    @DeleteMapping("/people/{username}/follower")
+    public Map<String, String> removeFollower(@PathVariable String username, Authentication auth) {
+        follows.removeFollower(username, auth.getName());
+        return Map.of("message", "Removed from your followers");
+    }
+
+    @GetMapping("/people/{username}/followers")
+    public FollowListResponse followers(@PathVariable String username, @RequestParam(required = false) Integer page,
+                                        Authentication auth) {
+        return follows.followers(username, page, auth.getName());
+    }
+
+    @GetMapping("/people/{username}/following")
+    public FollowListResponse following(@PathVariable String username, @RequestParam(required = false) Integer page,
+                                        Authentication auth) {
+        return follows.following(username, page, auth.getName());
     }
 
     @PostMapping("/people/{username}/block")
