@@ -135,7 +135,7 @@ public class AuthServiceImplement implements AuthService {
     @Override
     @Transactional
     public Map<String, String> issueTokens(UserModel user) {
-        String access = jwtUtils.generateToken(user.getEmail());
+        String access = jwtUtils.generateToken(user.getEmail(), user.tokenVersionOrZero());
         String refresh = jwtUtils.generateRefreshToken(user.getEmail());
 
         RefreshToken record = new RefreshToken();
@@ -172,7 +172,7 @@ public class AuthServiceImplement implements AuthService {
                 .orElseThrow(() -> ApiException.unauthorized(invalid));
 
         // The refresh token is not rotated: the current frontend keeps using the one it already has.
-        String access = jwtUtils.generateToken(user.getEmail());
+        String access = jwtUtils.generateToken(user.getEmail(), user.tokenVersionOrZero());
         Map<String, String> tokens = new LinkedHashMap<>();
         tokens.put("token", access);
         tokens.put("accessToken", access);
@@ -268,7 +268,16 @@ public class AuthServiceImplement implements AuthService {
             user.setName(name != null && !name.isBlank() ? name : normalized);
             user.setIsOauthUser(true);
             user.setCreatedAt(Instant.now());
+        } else if (!user.hasVerifiedEmail() && user.getPassword() != null) {
+            // Signup never proved who owned this address, but Google just did. Whoever set the password may be
+            // someone else, so it and every session they hold stop working. The owner can set a new one by email.
+            user.setPassword(null);
+            user.setIsOauthUser(true);
+            user.revokeAccessTokens();
+            refreshTokenRepository.revokeAllForUser(user.getId());
+            log.info("Account id={} claimed through Google; unverified password removed", user.getId());
         }
+        user.setEmailVerified(true);
         if (avatarUrl != null && !avatarUrl.isBlank()) {
             user.setAvatarUrl(avatarUrl);
         }
