@@ -36,15 +36,27 @@ public class ExpenseController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
             @RequestParam(required = false) String sort,
             @RequestParam(required = false) String search,
+            @RequestParam(required = false) String category,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size,
             Authentication authentication) {
-        ExpenseFilter filter = new ExpenseFilter(startDate, endDate, sort, search);
+        ExpenseFilter filter = new ExpenseFilter(startDate, endDate, sort, search, category);
         if (page == null && size == null) {
             return ResponseEntity.ok(expenseService.getUserExpenses(filter, authentication.getName()));
         }
         return ResponseEntity.ok(PageResponse.from(expenseService.getUserExpensesPage(
                 filter, page == null ? 0 : page, size == null ? 20 : size, authentication.getName())));
+    }
+
+    /** How many rows the same filters match and what they add up to, for a paged list's header. */
+    @GetMapping("/myexpense/totals")
+    public ExpenseTotals totals(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String category,
+            Authentication authentication) {
+        return expenseService.totals(new ExpenseFilter(startDate, endDate, null, search, category), authentication.getName());
     }
 
     @GetMapping("/summary-by-category")
@@ -69,8 +81,9 @@ public class ExpenseController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
             @RequestParam(required = false) String sort,
             @RequestParam(required = false) String search,
+            @RequestParam(required = false) String category,
             Authentication authentication) {
-        String csv = expenseService.exportCsv(new ExpenseFilter(startDate, endDate, sort, search),
+        String csv = expenseService.exportCsv(new ExpenseFilter(startDate, endDate, sort, search, category),
                 authentication.getName());
         // UTF-8 BOM so Excel detects the encoding.
         byte[] body = ("﻿" + csv).getBytes(StandardCharsets.UTF_8);

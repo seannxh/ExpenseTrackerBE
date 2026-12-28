@@ -16,7 +16,13 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -44,10 +50,13 @@ public class ExpenseServiceImplement implements ExpenseService {
 
     private final ExpenseRepository expenseRepository;
     private final UserRepository userRepository;
+    private final EntityManager entityManager;
 
-    public ExpenseServiceImplement(ExpenseRepository expenseRepository, UserRepository userRepository) {
+    public ExpenseServiceImplement(ExpenseRepository expenseRepository, UserRepository userRepository,
+                                   EntityManager entityManager) {
         this.expenseRepository = expenseRepository;
         this.userRepository = userRepository;
+        this.entityManager = entityManager;
     }
 
     @Override
@@ -124,6 +133,30 @@ public class ExpenseServiceImplement implements ExpenseService {
         UserModel user = requireUser(email);
         PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100), sortOf(filter));
         return expenseRepository.findAll(spec(user, filter), pageable).map(ExpenseResponse::from);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ExpenseTotals totals(ExpenseFilter filter, String email) {
+        UserModel user = requireUser(email);
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<Object[]> query = cb.createQuery(Object[].class);
+        Root<ExpenseModel> e = query.from(ExpenseModel.class);
+        Path<EntryKind> kind = e.get("kind");
+        Path<BigDecimal> amount = e.get("amount");
+        Expression<BigDecimal> net = cb.<BigDecimal>selectCase()
+                .when(cb.equal(kind, EntryKind.REFUND), cb.neg(amount))
+                .when(cb.equal(kind, EntryKind.INCOME), BigDecimal.ZERO)
+                .otherwise(amount);
+        Expression<BigDecimal> income = cb.<BigDecimal>selectCase()
+                .when(cb.equal(kind, EntryKind.INCOME), amount)
+                .otherwise(BigDecimal.ZERO);
+        query.multiselect(cb.count(e), cb.sum(net), cb.sum(income))
+                .where(spec(user, filter).toPredicate(e, query, cb));
+        Object[] row = entityManager.createQuery(query).getSingleResult();
+        BigDecimal netSpent = row[1] == null ? Money.ZERO : Money.of((Number) row[1]);
+        BigDecimal received = row[2] == null ? Money.ZERO : Money.of((Number) row[2]);
+        return new ExpenseTotals(((Number) row[0]).longValue(), netSpent, received);
     }
 
     @Override
@@ -246,6 +279,9 @@ public class ExpenseServiceImplement implements ExpenseService {
                 if (f.endDate() != null) {
                     predicates.add(cb.lessThanOrEqualTo(root.<LocalDate>get("date"), f.endDate()));
                 }
+                if (f.category() != null && !f.category().isBlank()) {
+                    predicates.add(cb.equal(cb.lower(root.get("category")), f.category().trim().toLowerCase(Locale.ROOT)));
+                }
                 if (f.search() != null && !f.search().isBlank()) {
                     String like = "%" + f.search().trim().toLowerCase(Locale.ROOT)
                             .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
@@ -259,8 +295,16 @@ public class ExpenseServiceImplement implements ExpenseService {
     }
 
     private Sort sortOf(ExpenseFilter f) {
-        Sort.Direction dir = f != null && "asc".equalsIgnoreCase(f.sort()) ? Sort.Direction.ASC : Sort.Direction.DESC;
-        return Sort.by(dir, "date").and(Sort.by(dir, "id"));
+        String sort = f == null || f.sort() == null ? "desc" : f.sort().trim().toLowerCase(Locale.ROOT);
+        return switch (sort) {
+            case "asc" -> Sort.by(Sort.Direction.ASC, "date").and(Sort.by(Sort.Direction.ASC, "id"));
+            // Ties on amount fall back to newest first, so pages never shuffle between requests.
+            case "amount_desc" -> Sort.by(Sort.Direction.DESC, "amount").and(Sort.by(Sort.Direction.DESC, "date"))
+                    .and(Sort.by(Sort.Direction.DESC, "id"));
+            case "amount_asc" -> Sort.by(Sort.Direction.ASC, "amount").and(Sort.by(Sort.Direction.DESC, "date"))
+                    .and(Sort.by(Sort.Direction.DESC, "id"));
+            default -> Sort.by(Sort.Direction.DESC, "date").and(Sort.by(Sort.Direction.DESC, "id"));
+        };
     }
 
     private void apply(ExpenseModel expense, ExpenseRequest request) {
