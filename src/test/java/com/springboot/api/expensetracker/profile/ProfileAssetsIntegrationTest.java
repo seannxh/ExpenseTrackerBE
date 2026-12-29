@@ -20,7 +20,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -100,16 +99,18 @@ class ProfileAssetsIntegrationTest {
         send(post("/api/assets/" + id + "/revalue"), me.bearer, null).andExpect(status().isServiceUnavailable());
 
         when(valuations.isConfigured()).thenReturn(true);
-        when(valuations.estimate(anyString())).thenReturn(Optional.of(new HomeValuationClient.Estimate(
-                new BigDecimal("345000.00"), new BigDecimal("330000.00"), new BigDecimal("360000.00"))));
+        when(valuations.estimate(org.mockito.ArgumentMatchers.any())).thenReturn(Optional.of(new HomeValuationClient.Estimate(
+                new BigDecimal("345000.00"), new BigDecimal("330000.00"), new BigDecimal("360000.00"), "123 Main St, Houston, TX 77002")));
         JsonNode result = read(send(post("/api/assets/" + id + "/revalue"), me.bearer, null).andExpect(status().isOk()));
-        assertEquals(0, new BigDecimal("345000.00").compareTo(result.get("asset").get("value").decimalValue()));
-        assertEquals(0, new BigDecimal("320000.00").compareTo(result.get("previousValue").decimalValue()));
+        assertEquals(0, new BigDecimal("345000.00").compareTo(result.get("estimate").decimalValue()));
+        assertEquals(0, new BigDecimal("320000.00").compareTo(result.get("asset").get("value").decimalValue()),
+                "your own value stays until you choose the estimate");
+        assertEquals("123 Main St, Houston, TX 77002", result.get("matchedAddress").asText());
 
         send(post("/api/assets/" + id + "/revalue"), me.bearer, null).andExpect(status().isTooManyRequests());
 
         long second = read(send(post("/api/assets"), me.bearer, home())).get("id").asLong();
-        when(valuations.estimate(anyString())).thenThrow(new HomeValuationClient.LookupFailed(
+        when(valuations.estimate(org.mockito.ArgumentMatchers.any())).thenThrow(new HomeValuationClient.LookupFailed(
                 HomeValuationClient.LookupFailed.Reason.KEY_REJECTED, "RentCast returned 401"));
         JsonNode rejected = read(send(post("/api/assets/" + second + "/revalue"), me.bearer, null)
                 .andExpect(status().isServiceUnavailable()));
@@ -181,6 +182,52 @@ class ProfileAssetsIntegrationTest {
         JsonNode second = read(send(post("/api/assets/sync"), me.bearer, null).andExpect(status().isOk()));
         assertEquals(2, second.get("assets").size(), "an account already brought in is updated, not added again");
         assertEquals(0, new BigDecimal("16000.00").compareTo(second.get("assets").get(0).get("value").decimalValue()));
+    }
+
+    @Test
+    void goalsShowProgressAndOnlyTheOwnerSeesThem() throws Exception {
+        Person me = signUp("Goal Setter");
+        Map<String, Object> goal = new HashMap<>();
+        goal.put("title", "New laptop");
+        goal.put("targetAmount", "1500");
+        goal.put("savedAmount", "300");
+        goal.put("imageUrl", "preset:laptop");
+        JsonNode made = read(send(post("/api/goals"), me.bearer, goal).andExpect(status().isCreated()));
+        assertEquals(20, made.get("percent").asInt());
+        goal.put("imageUrl", "javascript:alert(1)");
+        send(post("/api/goals"), me.bearer, goal).andExpect(status().isBadRequest());
+
+        JsonNode progress = read(send(get("/api/progress"), me.bearer, null).andExpect(status().isOk()));
+        assertEquals("Seedling", progress.get("level").get("name").asText());
+        assertEquals("dreamer", progress.get("badges").get(0).get("id").asText());
+
+        JsonNode own = read(send(get("/api/people/" + me.username + "/showcase"), me.bearer, null));
+        assertEquals(1, own.get("goals").size());
+        assertEquals("Seedling", own.get("level").get("name").asText());
+
+        Person friend = signUp("Goal Friend");
+        send(post("/api/people/" + me.username + "/follow"), friend.bearer, null).andExpect(status().isOk());
+        send(post("/api/people/" + friend.username + "/follow"), me.bearer, null).andExpect(status().isOk());
+        JsonNode seen = read(send(get("/api/people/" + me.username + "/showcase"), friend.bearer, null));
+        assertNull(seen.get("goals"), "goals stay private");
+        assertNotNull(seen.get("level"), "levels show to mutual followers by default");
+        assertNull(seen.get("percentSaved"), "spending stays hidden by default");
+    }
+
+    @Test
+    void uploadedPhotosShowOnlyToMutualFollowers() throws Exception {
+        Person me = signUp("Photo Owner");
+        Person stranger = signUp("Photo Stranger");
+        byte[] png = new byte[]{(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10, 0, 0, 0, 13, 1, 2, 3};
+        var file = new org.springframework.mock.web.MockMultipartFile("image", "me.png", "image/png", png);
+        JsonNode after = read(mvc.perform(multipart("/api/profile/photo/avatar").file(file).header("Authorization", me.bearer))
+                .andExpect(status().isOk()));
+        assertTrue(after.get("avatarPhoto").asBoolean());
+        send(get("/api/people/" + me.username + "/photo/avatar"), me.bearer, null).andExpect(status().isOk());
+        send(get("/api/people/" + me.username + "/photo/avatar"), stranger.bearer, null).andExpect(status().isNotFound());
+
+        var text = new org.springframework.mock.web.MockMultipartFile("image", "x.png", "image/png", "not a picture at all".getBytes());
+        mvc.perform(multipart("/api/profile/photo/cover").file(text).header("Authorization", me.bearer)).andExpect(status().isBadRequest());
     }
 
     @Test

@@ -27,13 +27,14 @@ public class AssetService {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(AssetService.class);
 
     /** Free RentCast plans allow few lookups a month, so one home can be re-valued once a day. */
-    static final Duration REVALUE_COOLDOWN = Duration.ofDays(1);
+    static final Duration REVALUE_COOLDOWN = Duration.ofMinutes(10);
     static final int MAX_ASSETS = 50;
 
     private final AssetRepository assets;
     private final UserRepository users;
     private final HomeValuationClient valuations;
     private final BankService banks;
+    private final CarPhotoClient photos;
     private final Clock clock;
 
     /** Plaid investment subtypes that are retirement accounts; any other investment account is a brokerage. */
@@ -41,7 +42,9 @@ public class AssetService {
             "sep ira", "simple ira", "sarsep", "keogh", "pension", "retirement", "thrift savings plan", "profit sharing plan",
             "non-taxable brokerage account");
 
-    public AssetService(AssetRepository assets, UserRepository users, HomeValuationClient valuations, BankService banks) {
+    public AssetService(AssetRepository assets, UserRepository users, HomeValuationClient valuations, BankService banks,
+                        CarPhotoClient photos) {
+        this.photos = photos;
         this.assets = assets;
         this.users = users;
         this.valuations = valuations;
@@ -129,6 +132,22 @@ public class AssetService {
         };
     }
 
+    /** Finds a photo of the car from its year and model (free, from Wikimedia Commons) and saves it. */
+    @Transactional
+    public AssetResponse findCarPhoto(Long id, String email) {
+        Asset asset = requireOwn(id, email);
+        if (asset.getType() != AssetType.VEHICLE) {
+            throw ApiException.badRequest("Only a car can get a photo this way");
+        }
+        String query = (asset.getPurchaseYear() == null ? "" : asset.getPurchaseYear() + " ") + asset.getName()
+                + (asset.getColor() == null ? "" : " " + asset.getColor());
+        String url = photos.find(query).or(() -> photos.find(asset.getName()))
+                .orElseThrow(() -> ApiException.notFound("We couldn't find a photo of that car. You can paste a link instead."));
+        asset.setImageUrl(url);
+        asset.setUpdatedAt(Instant.now(clock));
+        return AssetResponse.ownerView(assets.save(asset));
+    }
+
     /** Asks the valuation provider what the home is worth now, and saves that as its value. */
     @Transactional
     public RevalueResponse revalue(Long id, String email) {
@@ -144,11 +163,12 @@ public class AssetService {
         }
         Instant now = Instant.now(clock);
         if (asset.getValuedAt() != null && asset.getValuedAt().plus(REVALUE_COOLDOWN).isAfter(now)) {
-            throw ApiException.tooManyRequests("This home was re-valued in the last day. Try again tomorrow.");
+            throw ApiException.tooManyRequests("This home was just re-valued. Try again in a few minutes.");
         }
         HomeValuationClient.Estimate estimate;
         try {
-            estimate = valuations.estimate(asset.getAddress())
+            estimate = valuations.estimate(new HomeValuationClient.Property(asset.getAddress(), asset.getBedrooms(),
+                            asset.getBathrooms(), asset.getSquareFeet()))
                     .orElseThrow(() -> ApiException.notFound("We couldn't find an estimate for that address"));
         } catch (HomeValuationClient.LookupFailed e) {
             log.warn("Home value lookup failed: {}", e.getMessage());
@@ -161,12 +181,10 @@ public class AssetService {
                         "RentCast isn't answering right now. Try again in a few minutes.");
             };
         }
-        BigDecimal previous = asset.getValue();
-        asset.setValue(estimate.value());
+        // The owner's own value stays until they choose to use the estimate.
         asset.setValuedAt(now);
-        asset.setUpdatedAt(now);
-        return new RevalueResponse(AssetResponse.ownerView(assets.save(asset)), previous, estimate.low(),
-                estimate.high());
+        return new RevalueResponse(AssetResponse.ownerView(assets.save(asset)), estimate.value(), estimate.low(),
+                estimate.high(), estimate.matchedAddress());
     }
 
     /** Net worth over the given assets, with each one shown the way {@code view} says. */
@@ -201,6 +219,16 @@ public class AssetService {
         asset.setPaymentsLeft(loan || r.type().isDebt() ? r.paymentsLeft() : null);
         asset.setMonthlyPayment(loan || r.type().isDebt() ? Money.of(r.monthlyPayment()) : null);
         asset.setPurchaseYear(r.purchaseYear());
+        if (r.imageUrl() != null) {
+            asset.setImageUrl(r.imageUrl().isBlank() ? null : r.imageUrl().trim());
+        }
+        asset.setBedrooms(home ? r.bedrooms() : null);
+        asset.setBathrooms(home ? r.bathrooms() : null);
+        asset.setSquareFeet(home ? r.squareFeet() : null);
+        asset.setLoanTermYears(loan || r.type().isDebt() ? r.loanTermYears() : null);
+        asset.setLoanOriginal(loan || r.type().isDebt() ? Money.of(r.loanOriginal()) : null);
+        asset.setLoanStart(loan || r.type().isDebt() ? r.loanStart() : null);
+        asset.setColor(r.type() == AssetType.VEHICLE && r.color() != null && !r.color().isBlank() ? r.color().trim() : null);
         asset.setUpdatedAt(Instant.now(clock));
     }
 

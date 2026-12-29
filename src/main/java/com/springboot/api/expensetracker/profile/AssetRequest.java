@@ -26,7 +26,19 @@ public record AssetRequest(
         @DecimalMax(value = "9999999999.99", message = "Monthly payment is too large")
         @Digits(integer = 10, fraction = 2, message = "Monthly payment can have at most 2 decimal places") BigDecimal monthlyPayment,
         @Min(value = 1900, message = "Year must be 1900 or later")
-        @Max(value = 2100, message = "Year must be 2100 or earlier") Integer purchaseYear) {
+        @Max(value = 2100, message = "Year must be 2100 or earlier") Integer purchaseYear,
+        @Size(max = 255, message = "Photo link is too long")
+        @Pattern(regexp = "^$|^https://\\S+$", message = "Photo link must start with https://") String imageUrl,
+        @Size(max = 30, message = "Color is too long") String color,
+        @Min(value = 0, message = "Bedrooms can't be negative") @Max(value = 50, message = "Bedrooms is too large") Integer bedrooms,
+        @DecimalMin(value = "0", message = "Bathrooms can't be negative") @DecimalMax(value = "50", message = "Bathrooms is too large")
+        @Digits(integer = 2, fraction = 1, message = "Bathrooms can have one decimal place, like 2.5") BigDecimal bathrooms,
+        @Min(value = 100, message = "Square feet must be at least 100") @Max(value = 100000, message = "Square feet is too large") Integer squareFeet,
+        @Min(value = 1, message = "Loan term must be 1 to 50 years") @Max(value = 50, message = "Loan term must be 1 to 50 years") Integer loanTermYears,
+        @DecimalMin(value = "0", message = "Amount borrowed can't be negative")
+        @DecimalMax(value = "9999999999.99", message = "Amount borrowed is too large")
+        @Digits(integer = 10, fraction = 2, message = "Amount borrowed can have at most 2 decimal places") BigDecimal loanOriginal,
+        @PastOrPresent(message = "The loan's start can't be in the future") java.time.LocalDate loanStart) {
 
     public static final int MAX_NAME = 80;
     public static final int MAX_ADDRESS = 200;

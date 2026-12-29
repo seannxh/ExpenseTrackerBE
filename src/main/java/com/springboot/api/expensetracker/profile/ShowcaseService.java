@@ -10,6 +10,8 @@ import com.springboot.api.expensetracker.service.UserClock;
 import com.springboot.api.expensetracker.social.FollowRepository;
 import com.springboot.api.expensetracker.social.ProfileService;
 import com.springboot.api.expensetracker.social.UserProfile;
+import com.springboot.api.expensetracker.progress.ProgressResponse;
+import com.springboot.api.expensetracker.progress.ProgressService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,11 +37,17 @@ public class ShowcaseService {
     private final ExpenseRepository expenses;
     private final DealPostRepository posts;
     private final DealCommentRepository comments;
+    private final ProgressService progress;
+    private final ProfileImageRepository images;
+    static final int MAX_PHOTO_BYTES = 1_500_000;
     private final Clock clock = Clock.systemDefaultZone();
 
     public ShowcaseService(UserRepository users, ProfileService profiles, FollowRepository follows,
                            UserBlockRepository blocks, AssetRepository assets, ExpenseRepository expenses,
-                           DealPostRepository posts, DealCommentRepository comments) {
+                           DealPostRepository posts, DealCommentRepository comments, ProgressService progress,
+                           ProfileImageRepository images) {
+        this.images = images;
+        this.progress = progress;
         this.users = users;
         this.profiles = profiles;
         this.follows = follows;
@@ -70,15 +78,26 @@ public class ShowcaseService {
         List<AssetResponse> shown = self ? owned.stream().map(AssetResponse::ownerView).toList()
                 : owned.stream().filter(Asset::isShowOnProfile).map(AssetResponse::publicView).toList();
         boolean photos = self || owner.sharesPhotos();
+        boolean spending = self || owner.sharesSpending();
+        boolean level = self || owner.sharesLevel();
+        ProgressResponse habits = spending || level ? progress.progressOf(owner) : null;
+        java.util.Set<Long> noneHidden = java.util.Set.of(-1L);
         return new ShowcaseResponse(profile.getUsername(), status, true,
                 photos ? owner.getAvatarUrl() : null,
                 photos ? owner.getBackgroundUrl() : null,
                 self || owner.sharesNetWorth() ? AssetService.summarize(owned, AssetResponse::publicView).netWorth() : null,
                 shown,
-                self || owner.sharesSpending() ? monthSpending(owner) : null,
+                spending ? monthSpending(owner) : null,
                 self || owner.sharesPosts() ? postsBy(otherId) : null,
                 self || owner.sharesComments() ? commentsBy(otherId) : null,
-                self ? PrivacySettings.of(owner) : null);
+                self ? PrivacySettings.of(owner) : null,
+                follows.countFollowers(otherId, noneHidden), follows.countFollowing(otherId, noneHidden),
+                spending ? habits.percentSaved() : null,
+                level ? habits.level() : null,
+                level ? habits.badges() : null,
+                self ? progress.goals(email) : null,
+                photos ? images.existsByUserIdAndKind(otherId, ProfileImage.Kind.AVATAR) : null,
+                photos ? images.existsByUserIdAndKind(otherId, ProfileImage.Kind.COVER) : null);
     }
 
     @Transactional(readOnly = true)
@@ -106,6 +125,60 @@ public class ShowcaseService {
         return showcase(profiles.profileOf(user).getUsername(), email);
     }
 
+    /** Saves an uploaded JPEG, PNG or WebP as the profile picture or cover, replacing the old one. */
+    @Transactional
+    public ShowcaseResponse uploadPhoto(ProfileImage.Kind kind, byte[] data, String email) {
+        UserModel me = requireUser(email);
+        if (data.length == 0 || data.length > MAX_PHOTO_BYTES) {
+            throw ApiException.badRequest("Photos can be up to 1.5 MB");
+        }
+        String type = imageType(data);
+        if (type == null) {
+            throw ApiException.badRequest("Use a JPEG, PNG or WebP photo");
+        }
+        ProfileImage img = images.findByUserIdAndKind(me.getId(), kind).orElseGet(ProfileImage::new);
+        img.setUserId(me.getId());
+        img.setKind(kind);
+        img.setContentType(type);
+        img.setData(data);
+        img.setUpdatedAt(java.time.Instant.now());
+        images.save(img);
+        return showcase(profiles.profileOf(me).getUsername(), email);
+    }
+
+    @Transactional
+    public void removePhoto(ProfileImage.Kind kind, String email) {
+        UserModel me = requireUser(email);
+        images.findByUserIdAndKind(me.getId(), kind).ifPresent(images::delete);
+    }
+
+    /** The photo, only for someone who may see this profile's photos. Anyone else gets "not found". */
+    @Transactional(readOnly = true)
+    public ProfileImage photo(String username, ProfileImage.Kind kind, String email) {
+        UserModel me = requireUser(email);
+        UserProfile profile = profiles.requireByUsername(username);
+        Long otherId = profile.getUserId();
+        boolean blocked = blocks.existsByBlockerIdAndBlockedId(me.getId(), otherId)
+                || blocks.existsByBlockerIdAndBlockedId(otherId, me.getId());
+        FollowStatus status = statusBetween(me.getId(), otherId);
+        boolean allowed = !blocked && (status == FollowStatus.SELF || (status == FollowStatus.MUTUAL
+                && users.findById(otherId).map(UserModel::sharesPhotos).orElse(false)));
+        if (!allowed) {
+            throw ApiException.notFound("No photo");
+        }
+        return images.findByUserIdAndKind(otherId, kind).orElseThrow(() -> ApiException.notFound("No photo"));
+    }
+
+    static String imageType(byte[] b) {
+        if (b.length < 12) return null;
+        if ((b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF) return "image/jpeg";
+        if ((b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') return "image/png";
+        if (b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F' && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P') {
+            return "image/webp";
+        }
+        return null;
+    }
+
     FollowStatus statusBetween(Long meId, Long otherId) {
         if (meId.equals(otherId)) {
             return FollowStatus.SELF;
@@ -128,7 +201,7 @@ public class ShowcaseService {
     private List<ShowcaseResponse.PostItem> postsBy(Long authorId) {
         return posts.findTop20ByAuthorIdAndStatusOrderByCreatedAtDescIdDesc(authorId, DealStatus.VISIBLE).stream()
                 .map(p -> new ShowcaseResponse.PostItem(p.getId(), p.getTitle(), p.getStore(), p.getPrice(),
-                        p.getCreatedAt()))
+                        p.isHasImage(), p.getCreatedAt()))
                 .toList();
     }
 

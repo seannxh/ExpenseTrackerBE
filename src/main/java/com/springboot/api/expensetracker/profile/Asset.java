@@ -66,6 +66,31 @@ public class Asset {
 
     private Integer purchaseYear;
 
+    /** A photo of the home or car: the owner's own link, or one found for the car's year and model. */
+    @Column(length = 255)
+    private String imageUrl;
+
+    /** Home details sent with the estimate request; they make it closer. */
+    private Integer bedrooms;
+
+    @Column(precision = 3, scale = 1)
+    private BigDecimal bathrooms;
+
+    private Integer squareFeet;
+
+    /** How long the mortgage or loan runs, such as 30. */
+    private Integer loanTermYears;
+
+    /** What was borrowed at the start, and the month the loan started. The app works out the rest from these. */
+    @Column(precision = 12, scale = 2)
+    private BigDecimal loanOriginal;
+
+    private java.time.LocalDate loanStart;
+
+    /** A car's color, as the owner wrote it. */
+    @Column(length = 30)
+    private String color;
+
     /** When the value last came from an estimate. Null when it was typed in. */
     private Instant valuedAt;
 

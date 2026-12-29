@@ -44,6 +44,12 @@ public class AssetController {
         return assets.syncLinked(auth.getName());
     }
 
+    /** Finds a photo of the car from its year, model and color. */
+    @PostMapping("/{id}/photo")
+    public AssetResponse findCarPhoto(@PathVariable Long id, Authentication auth) {
+        return assets.findCarPhoto(id, auth.getName());
+    }
+
     /** "Re-evaluate my house": a fresh estimate of the home's value from its address. */
     @PostMapping("/{id}/revalue")
     public RevalueResponse revalue(@PathVariable Long id, Authentication auth) {

@@ -6,7 +6,11 @@ import java.util.Optional;
 /** Looks up what a home is likely worth from its address. */
 public interface HomeValuationClient {
 
-    record Estimate(BigDecimal value, BigDecimal low, BigDecimal high) {
+    record Estimate(BigDecimal value, BigDecimal low, BigDecimal high, String matchedAddress) {
+    }
+
+    /** The address and whatever details the owner gave; nulls are left out of the request. */
+    record Property(String address, Integer bedrooms, BigDecimal bathrooms, Integer squareFeet) {
     }
 
     /** False until the provider's API key is set, so the app can say so instead of failing. */
@@ -29,5 +33,5 @@ public interface HomeValuationClient {
     }
 
     /** Empty when the provider has no estimate for that address. Throws {@link LookupFailed} otherwise. */
-    Optional<Estimate> estimate(String address);
+    Optional<Estimate> estimate(Property property);
 }
