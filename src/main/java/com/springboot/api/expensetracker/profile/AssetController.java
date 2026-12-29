@@ -38,6 +38,12 @@ public class AssetController {
         assets.delete(id, auth.getName());
     }
 
+    /** Re-reads crypto wallets and prices, then returns your net worth. Slower than the plain list. */
+    @PostMapping("/crypto/refresh")
+    public NetWorthResponse refreshCrypto(Authentication auth) {
+        return assets.withFreshCrypto(auth.getName());
+    }
+
     /** Pulls in balances from linked banks, 401k, Roth IRA and brokerage accounts. */
     @PostMapping("/sync")
     public NetWorthResponse syncLinked(Authentication auth) {

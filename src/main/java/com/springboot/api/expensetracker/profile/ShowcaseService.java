@@ -81,7 +81,10 @@ public class ShowcaseService {
         boolean spending = self || owner.sharesSpending();
         boolean level = self || owner.sharesLevel();
         ProgressResponse habits = spending || level ? progress.progressOf(owner) : null;
-        java.util.Set<Long> noneHidden = java.util.Set.of(-1L);
+        // Leave out the same people the follower lists leave out, so the counts match the lists.
+        java.util.Set<Long> hidden = new java.util.HashSet<>(blocks.findBlockedIds(me.getId()));
+        hidden.addAll(blocks.findBlockerIds(me.getId()));
+        hidden.add(-1L);
         return new ShowcaseResponse(profile.getUsername(), status, true,
                 photos ? owner.getAvatarUrl() : null,
                 photos ? owner.getBackgroundUrl() : null,
@@ -91,7 +94,7 @@ public class ShowcaseService {
                 self || owner.sharesPosts() ? postsBy(otherId) : null,
                 self || owner.sharesComments() ? commentsBy(otherId) : null,
                 self ? PrivacySettings.of(owner) : null,
-                follows.countFollowers(otherId, noneHidden), follows.countFollowing(otherId, noneHidden),
+                follows.countFollowers(otherId, hidden), follows.countFollowing(otherId, hidden),
                 spending ? habits.percentSaved() : null,
                 level ? habits.level() : null,
                 level ? habits.badges() : null,

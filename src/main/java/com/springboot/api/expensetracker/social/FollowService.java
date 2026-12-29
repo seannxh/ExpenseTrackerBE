@@ -149,9 +149,10 @@ public class FollowService {
     private FollowListResponse list(Page<Follow> found, boolean followers, Long meId) {
         List<Long> ids = found.getContent().stream().map(f -> followers ? f.getFollowerId() : f.getFollowedId()).toList();
         Map<Long, String> names = profiles.usernamesOf(ids);
+        Set<Long> iFollow = ids.isEmpty() ? Set.of() : new HashSet<>(follows.followedAmong(meId, ids));
         List<FollowListResponse.Entry> people = ids.stream()
                 .filter(names::containsKey)
-                .map(id -> new FollowListResponse.Entry(names.get(id), follows.existsByFollowerIdAndFollowedId(meId, id)))
+                .map(id -> new FollowListResponse.Entry(names.get(id), iFollow.contains(id)))
                 .toList();
         return new FollowListResponse(people, found.getNumber(), found.isLast());
     }

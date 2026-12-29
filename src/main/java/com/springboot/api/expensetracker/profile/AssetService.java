@@ -60,7 +60,13 @@ public class AssetService {
     }
 
     @Transactional
+    /** Your assets at their saved values. Fast: no wallet or price lookups, so the page can show right away. */
     public NetWorthResponse mine(String email) {
+        return summarize(assets.findByUserIdOrderByCreatedAtAscIdAsc(requireUser(email).getId()), AssetResponse::ownerView);
+    }
+
+    /** The same, after re-reading wallets and re-pricing crypto. The page asks for this once it's showing. */
+    public NetWorthResponse withFreshCrypto(String email) {
         return summarize(refreshCrypto(assets.findByUserIdOrderByCreatedAtAscIdAsc(requireUser(email).getId())),
                 AssetResponse::ownerView);
     }
@@ -170,7 +176,7 @@ public class AssetService {
             asset.setUpdatedAt(now);
             assets.save(asset);
         }
-        return mine(email);
+        return withFreshCrypto(email);
     }
 
     /** What a Plaid account counts as, or null for one we leave out. */
