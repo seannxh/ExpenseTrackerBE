@@ -147,6 +147,23 @@ class ProfileAssetsIntegrationTest {
     }
 
     @Test
+    void netWorthKeepsOnePointADayOnlyForTheOwner() throws Exception {
+        Person me = signUp("History Owner");
+        assertEquals(0, read(send(get("/api/assets/history"), me.bearer, null)).size(), "history starts empty");
+
+        send(post("/api/assets"), me.bearer, home()).andExpect(status().isCreated());
+        send(get("/api/assets"), me.bearer, null).andExpect(status().isOk());
+        send(get("/api/assets"), me.bearer, null).andExpect(status().isOk());
+        JsonNode points = read(send(get("/api/assets/history?range=all"), me.bearer, null).andExpect(status().isOk()));
+        assertEquals(1, points.size(), "loading twice in a day updates the same point");
+        assertEquals(0, new BigDecimal("70000.00").compareTo(points.get(0).get("net").decimalValue()));
+
+        Person other = signUp("Not The Owner");
+        assertEquals(0, read(send(get("/api/assets/history?range=all"), other.bearer, null)).size(), "nobody else's points show");
+        send(get("/api/assets/history?range=week"), me.bearer, null).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void reValuingAHomeSavesTheEstimateOncePerDay() throws Exception {
         Person me = signUp("Home Owner");
         long id = read(send(post("/api/assets"), me.bearer, home())).get("id").asLong();

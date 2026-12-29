@@ -9,5 +9,8 @@ public interface AssetRepository extends JpaRepository<Asset, Long> {
 
     List<Asset> findByUserIdOrderByCreatedAtAscIdAsc(Long userId);
 
+    @org.springframework.data.jpa.repository.Query("select distinct a.userId from Asset a")
+    List<Long> findUserIdsWithAssets();
+
     Optional<Asset> findByIdAndUserId(Long id, Long userId);
 }

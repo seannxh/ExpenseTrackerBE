@@ -41,6 +41,7 @@ public class AssetService {
     private final CryptoPriceService prices;
     private final WalletService wallets;
     private final AssetPhotoRepository assetPhotos;
+    private final NetWorthHistoryService history;
     private final Clock clock;
 
     /** Plaid investment subtypes that are retirement accounts; any other investment account is a brokerage. */
@@ -50,7 +51,8 @@ public class AssetService {
 
     public AssetService(AssetRepository assets, UserRepository users, HomeValuationClient valuations, BankService banks,
                         CarPhotoClient photos, CryptoPriceService prices, WalletService wallets,
-                        AssetPhotoRepository assetPhotos) {
+                        AssetPhotoRepository assetPhotos, NetWorthHistoryService history) {
+        this.history = history;
         this.assetPhotos = assetPhotos;
         this.wallets = wallets;
         this.photos = photos;
@@ -65,13 +67,25 @@ public class AssetService {
     @Transactional
     /** Your assets at their saved values. Fast: no wallet or price lookups, so the page can show right away. */
     public NetWorthResponse mine(String email) {
-        return summarize(assets.findByUserIdOrderByCreatedAtAscIdAsc(requireUser(email).getId()), AssetResponse::ownerView);
+        Long userId = requireUser(email).getId();
+        return remember(userId, summarize(assets.findByUserIdOrderByCreatedAtAscIdAsc(userId), AssetResponse::ownerView));
+    }
+
+    /** Saves today's point for the chart; a failure there never stops the page. */
+    private NetWorthResponse remember(Long userId, NetWorthResponse worth) {
+        try {
+            history.record(userId, worth);
+        } catch (RuntimeException e) {
+            log.warn("Couldn't save today's net worth point: {}", e.getMessage());
+        }
+        return worth;
     }
 
     /** The same, after re-reading wallets and re-pricing crypto. The page asks for this once it's showing. */
     public NetWorthResponse withFreshCrypto(String email) {
-        return summarize(refreshCrypto(assets.findByUserIdOrderByCreatedAtAscIdAsc(requireUser(email).getId())),
-                AssetResponse::ownerView);
+        Long userId = requireUser(email).getId();
+        return remember(userId, summarize(refreshCrypto(assets.findByUserIdOrderByCreatedAtAscIdAsc(userId)),
+                AssetResponse::ownerView));
     }
 
     /** Re-reads wallets and re-prices crypto at the latest (cached) prices. Anything that can't be read keeps its value. */

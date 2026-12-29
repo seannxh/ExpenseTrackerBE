@@ -40,6 +40,7 @@ public class AuthServiceImplement implements AuthService {
     private final PasswordResetTokenRepository resetTokenRepository;
     private final ExpenseRepository expenseRepository;
     private final BudgetRepository budgetRepository;
+    private final com.springboot.api.expensetracker.profile.NetWorthSnapshotRepository netWorthSnapshots;
     private final BankService bankService;
     private final DealService dealService;
 
@@ -57,6 +58,7 @@ public class AuthServiceImplement implements AuthService {
                                 BudgetRepository budgetRepository,
                                 BankService bankService,
                                 DealService dealService,
+                                com.springboot.api.expensetracker.profile.NetWorthSnapshotRepository netWorthSnapshots,
                                 @Value("${app.security.max-failed-logins:5}") int maxFailedLogins,
                                 @Value("${app.security.lockout-minutes:15}") long lockoutMinutes) {
         this.userRepository = userRepository;
@@ -67,6 +69,7 @@ public class AuthServiceImplement implements AuthService {
         this.budgetRepository = budgetRepository;
         this.bankService = bankService;
         this.dealService = dealService;
+        this.netWorthSnapshots = netWorthSnapshots;
         this.maxFailedLogins = maxFailedLogins;
         this.lockoutDuration = Duration.ofMinutes(lockoutMinutes);
         this.dummyHash = passwordEncoder.encode("not-a-real-password");
@@ -221,6 +224,7 @@ public UserProfile me(String email) {
         UserModel user = requireUser(email);
         expenseRepository.deleteByUser(user);
         budgetRepository.deleteByUserId(user.getId());
+        netWorthSnapshots.deleteByUserId(user.getId());
         dealService.deleteAllForUser(user.getId());
         bankService.disconnectAll(user.getId());
         sessions.deleteAllFor(user.getId());
