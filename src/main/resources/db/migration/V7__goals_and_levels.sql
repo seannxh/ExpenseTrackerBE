@@ -28,3 +28,18 @@ alter table assets add column square_feet integer;
 alter table assets add column loan_term_years integer;
 alter table assets add column loan_original decimal(12,2);
 alter table assets add column loan_start date;
+
+-- Uploaded profile picture and cover photo, one of each per person.
+create table profile_images (
+    id bigint not null auto_increment,
+    user_id bigint not null,
+    kind varchar(10) not null,
+    content_type varchar(20) not null,
+    data longblob not null,
+    updated_at datetime(6) not null,
+    primary key (id)
+) engine=InnoDB;
+
+alter table profile_images add constraint uk_profile_images_user_kind unique (user_id, kind);
+
+alter table profile_images add constraint fk_profile_images_user foreign key (user_id) references user_details (id) on delete cascade;

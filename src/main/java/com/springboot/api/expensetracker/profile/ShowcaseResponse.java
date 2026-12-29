@@ -19,7 +19,8 @@ public record ShowcaseResponse(String username, FollowStatus followStatus, boole
                                String backgroundUrl, BigDecimal netWorth, List<AssetResponse> assets,
                                BigDecimal monthSpending, List<PostItem> posts, List<CommentItem> comments,
                                PrivacySettings privacy, Long followers, Long following, Integer percentSaved,
-                               ProgressResponse.Level level, List<ProgressResponse.Badge> badges, List<GoalResponse> goals) {
+                               ProgressResponse.Level level, List<ProgressResponse.Badge> badges, List<GoalResponse> goals,
+                               Boolean avatarPhoto, Boolean coverPhoto) {
 
     public record PostItem(Long id, String title, String store, BigDecimal price, boolean hasImage, Instant createdAt) {
     }
@@ -29,6 +30,6 @@ public record ShowcaseResponse(String username, FollowStatus followStatus, boole
 
     static ShowcaseResponse hidden(String username, FollowStatus status) {
         return new ShowcaseResponse(username, status, false, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null);
+                null, null, null, null, null, null);
     }
 }

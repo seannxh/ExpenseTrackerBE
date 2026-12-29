@@ -30,6 +30,38 @@ public class ShowcaseController {
         return showcases.updatePrivacy(change, auth.getName());
     }
 
+    /** Upload a profile picture ({@code avatar}) or cover photo ({@code cover}). */
+    @PostMapping(value = "/profile/photo/{kind}", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ShowcaseResponse uploadPhoto(@PathVariable String kind, @RequestParam("image") org.springframework.web.multipart.MultipartFile image,
+                                        Authentication auth) throws java.io.IOException {
+        return showcases.uploadPhoto(kindOf(kind), image.getBytes(), auth.getName());
+    }
+
+    @DeleteMapping("/profile/photo/{kind}")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void removePhoto(@PathVariable String kind, Authentication auth) {
+        showcases.removePhoto(kindOf(kind), auth.getName());
+    }
+
+    @GetMapping("/people/{username}/photo/{kind}")
+    public org.springframework.http.ResponseEntity<byte[]> photo(@PathVariable String username, @PathVariable String kind,
+                                                                 Authentication auth) {
+        ProfileImage img = showcases.photo(username, kindOf(kind), auth.getName());
+        return org.springframework.http.ResponseEntity.ok()
+                .contentType(org.springframework.http.MediaType.parseMediaType(img.getContentType()))
+                .cacheControl(org.springframework.http.CacheControl.noCache().cachePrivate())
+                .header("X-Content-Type-Options", "nosniff")
+                .body(img.getData());
+    }
+
+    private static ProfileImage.Kind kindOf(String kind) {
+        return switch (kind) {
+            case "avatar" -> ProfileImage.Kind.AVATAR;
+            case "cover" -> ProfileImage.Kind.COVER;
+            default -> throw com.springboot.api.expensetracker.exception.ApiException.notFound("Unknown photo");
+        };
+    }
+
     @PutMapping("/profile/photos")
     public ShowcaseResponse updatePhotos(@Valid @RequestBody PhotosRequest request, Authentication auth) {
         return showcases.updatePhotos(request, auth.getName());

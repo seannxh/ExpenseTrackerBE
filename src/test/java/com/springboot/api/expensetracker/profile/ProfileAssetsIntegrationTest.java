@@ -215,6 +215,22 @@ class ProfileAssetsIntegrationTest {
     }
 
     @Test
+    void uploadedPhotosShowOnlyToMutualFollowers() throws Exception {
+        Person me = signUp("Photo Owner");
+        Person stranger = signUp("Photo Stranger");
+        byte[] png = new byte[]{(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10, 0, 0, 0, 13, 1, 2, 3};
+        var file = new org.springframework.mock.web.MockMultipartFile("image", "me.png", "image/png", png);
+        JsonNode after = read(mvc.perform(multipart("/api/profile/photo/avatar").file(file).header("Authorization", me.bearer))
+                .andExpect(status().isOk()));
+        assertTrue(after.get("avatarPhoto").asBoolean());
+        send(get("/api/people/" + me.username + "/photo/avatar"), me.bearer, null).andExpect(status().isOk());
+        send(get("/api/people/" + me.username + "/photo/avatar"), stranger.bearer, null).andExpect(status().isNotFound());
+
+        var text = new org.springframework.mock.web.MockMultipartFile("image", "x.png", "image/png", "not a picture at all".getBytes());
+        mvc.perform(multipart("/api/profile/photo/cover").file(text).header("Authorization", me.bearer)).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void photoLinksMustBeHttps() throws Exception {
         Person me = signUp("Photo Person");
         send(put("/api/profile/photos"), me.bearer, Map.of("avatarUrl", "http://example.com/a.png"))
