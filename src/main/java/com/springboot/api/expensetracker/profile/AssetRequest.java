@@ -26,7 +26,10 @@ public record AssetRequest(
         @DecimalMax(value = "9999999999.99", message = "Monthly payment is too large")
         @Digits(integer = 10, fraction = 2, message = "Monthly payment can have at most 2 decimal places") BigDecimal monthlyPayment,
         @Min(value = 1900, message = "Year must be 1900 or later")
-        @Max(value = 2100, message = "Year must be 2100 or earlier") Integer purchaseYear) {
+        @Max(value = 2100, message = "Year must be 2100 or earlier") Integer purchaseYear,
+        @Size(max = 255, message = "Photo link is too long")
+        @Pattern(regexp = "^$|^https://\\S+$", message = "Photo link must start with https://") String imageUrl,
+        @Size(max = 30, message = "Color is too long") String color) {
 
     public static final int MAX_NAME = 80;
     public static final int MAX_ADDRESS = 200;

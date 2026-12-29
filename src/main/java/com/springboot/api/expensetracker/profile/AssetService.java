@@ -32,6 +32,7 @@ public class AssetService {
     private final UserRepository users;
     private final HomeValuationClient valuations;
     private final BankService banks;
+    private final CarPhotoClient photos;
     private final Clock clock;
 
     /** Plaid investment subtypes that are retirement accounts; any other investment account is a brokerage. */
@@ -39,7 +40,9 @@ public class AssetService {
             "sep ira", "simple ira", "sarsep", "keogh", "pension", "retirement", "thrift savings plan", "profit sharing plan",
             "non-taxable brokerage account");
 
-    public AssetService(AssetRepository assets, UserRepository users, HomeValuationClient valuations, BankService banks) {
+    public AssetService(AssetRepository assets, UserRepository users, HomeValuationClient valuations, BankService banks,
+                        CarPhotoClient photos) {
+        this.photos = photos;
         this.assets = assets;
         this.users = users;
         this.valuations = valuations;
@@ -127,6 +130,22 @@ public class AssetService {
         };
     }
 
+    /** Finds a photo of the car from its year and model (free, from Wikimedia Commons) and saves it. */
+    @Transactional
+    public AssetResponse findCarPhoto(Long id, String email) {
+        Asset asset = requireOwn(id, email);
+        if (asset.getType() != AssetType.VEHICLE) {
+            throw ApiException.badRequest("Only a car can get a photo this way");
+        }
+        String query = (asset.getPurchaseYear() == null ? "" : asset.getPurchaseYear() + " ") + asset.getName()
+                + (asset.getColor() == null ? "" : " " + asset.getColor());
+        String url = photos.find(query).or(() -> photos.find(asset.getName()))
+                .orElseThrow(() -> ApiException.notFound("We couldn't find a photo of that car. You can paste a link instead."));
+        asset.setImageUrl(url);
+        asset.setUpdatedAt(Instant.now(clock));
+        return AssetResponse.ownerView(assets.save(asset));
+    }
+
     /** Asks the valuation provider what the home is worth now, and saves that as its value. */
     @Transactional
     public RevalueResponse revalue(Long id, String email) {
@@ -191,6 +210,10 @@ public class AssetService {
         asset.setPaymentsLeft(loan || r.type().isDebt() ? r.paymentsLeft() : null);
         asset.setMonthlyPayment(loan || r.type().isDebt() ? Money.of(r.monthlyPayment()) : null);
         asset.setPurchaseYear(r.purchaseYear());
+        if (r.imageUrl() != null) {
+            asset.setImageUrl(r.imageUrl().isBlank() ? null : r.imageUrl().trim());
+        }
+        asset.setColor(r.type() == AssetType.VEHICLE && r.color() != null && !r.color().isBlank() ? r.color().trim() : null);
         asset.setUpdatedAt(Instant.now(clock));
     }
 

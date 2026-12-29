@@ -15,17 +15,18 @@ import java.time.Instant;
 public record AssetResponse(Long id, AssetType type, String name, BigDecimal value, BigDecimal equity, boolean debt,
                             AssetSource source, Boolean showOnProfile, String address, BigDecimal loanBalance,
                             BigDecimal interestRate, Integer paymentsLeft, BigDecimal monthlyPayment,
-                            Integer purchaseYear, Instant valuedAt) {
+                            Integer purchaseYear, Instant valuedAt, String imageUrl, String color) {
 
     public static AssetResponse ownerView(Asset a) {
         return new AssetResponse(a.getId(), a.getType(), a.getName(), a.getValue(), equityOf(a), a.getType().isDebt(),
                 a.getSource(), a.isShowOnProfile(), a.getAddress(), a.getLoanBalance(), a.getInterestRate(),
-                a.getPaymentsLeft(), a.getMonthlyPayment(), a.getPurchaseYear(), a.getValuedAt());
+                a.getPaymentsLeft(), a.getMonthlyPayment(), a.getPurchaseYear(), a.getValuedAt(), a.getImageUrl(),
+                a.getColor());
     }
 
     public static AssetResponse publicView(Asset a) {
         return new AssetResponse(a.getId(), a.getType(), a.getName(), a.getValue(), equityOf(a), a.getType().isDebt(),
-                null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, a.getPurchaseYear(), null, a.getImageUrl(), a.getColor());
     }
 
     /** What the asset adds to net worth: negative for a debt. */

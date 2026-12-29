@@ -66,6 +66,14 @@ public class Asset {
 
     private Integer purchaseYear;
 
+    /** A photo of the home or car: the owner's own link, or one found for the car's year and model. */
+    @Column(length = 255)
+    private String imageUrl;
+
+    /** A car's color, as the owner wrote it. */
+    @Column(length = 30)
+    private String color;
+
     /** When the value last came from an estimate. Null when it was typed in. */
     private Instant valuedAt;
 

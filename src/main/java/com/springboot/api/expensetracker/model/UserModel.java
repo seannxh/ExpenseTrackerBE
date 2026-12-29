@@ -65,6 +65,7 @@ public class UserModel {
     private Boolean shareSpending;
     private Boolean sharePosts;
     private Boolean shareComments;
+    private Boolean shareLevel;
 
     @Override
     public String toString() {
@@ -98,6 +99,10 @@ public class UserModel {
 
     public boolean sharesComments() {
         return !Boolean.FALSE.equals(shareComments);
+    }
+
+    public boolean sharesLevel() {
+        return !Boolean.FALSE.equals(shareLevel);
     }
 
     public boolean hasVerifiedEmail() {

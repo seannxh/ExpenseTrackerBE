@@ -2,6 +2,9 @@ package com.springboot.api.expensetracker.profile;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import com.springboot.api.expensetracker.progress.GoalResponse;
+import com.springboot.api.expensetracker.progress.ProgressResponse;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -15,15 +18,17 @@ import java.util.List;
 public record ShowcaseResponse(String username, FollowStatus followStatus, boolean visible, String avatarUrl,
                                String backgroundUrl, BigDecimal netWorth, List<AssetResponse> assets,
                                BigDecimal monthSpending, List<PostItem> posts, List<CommentItem> comments,
-                               PrivacySettings privacy) {
+                               PrivacySettings privacy, Long followers, Long following, Integer percentSaved,
+                               ProgressResponse.Level level, List<ProgressResponse.Badge> badges, List<GoalResponse> goals) {
 
-    public record PostItem(Long id, String title, String store, BigDecimal price, Instant createdAt) {
+    public record PostItem(Long id, String title, String store, BigDecimal price, boolean hasImage, Instant createdAt) {
     }
 
     public record CommentItem(Long id, Long postId, String postTitle, String body, Instant createdAt) {
     }
 
     static ShowcaseResponse hidden(String username, FollowStatus status) {
-        return new ShowcaseResponse(username, status, false, null, null, null, null, null, null, null, null);
+        return new ShowcaseResponse(username, status, false, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null);
     }
 }

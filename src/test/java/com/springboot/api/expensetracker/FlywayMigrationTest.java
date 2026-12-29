@@ -33,7 +33,7 @@ class FlywayMigrationTest {
         List<Map<String, Object>> history = jdbc.queryForList(
                 "SELECT \"version\", \"success\" FROM \"flyway_schema_history\" WHERE \"version\" IS NOT NULL "
                         + "ORDER BY \"installed_rank\"");
-        assertEquals(List.of("1", "2", "3", "4", "5", "6"), history.stream().map(r -> String.valueOf(r.get("version"))).toList());
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7"), history.stream().map(r -> String.valueOf(r.get("version"))).toList());
         assertTrue(history.stream().allMatch(r -> Boolean.TRUE.equals(r.get("success"))));
         assertEquals(0, flyway.info().pending().length);
     }
@@ -68,7 +68,7 @@ class FlywayMigrationTest {
 
         List<String> steps = existing.queryForList("SELECT \"version\" || ' ' || \"type\" FROM \"flyway_schema_history\" "
                 + "WHERE \"version\" IS NOT NULL ORDER BY \"installed_rank\"", String.class);
-        assertEquals(List.of("1 BASELINE", "2 SQL", "3 SQL", "4 SQL", "5 SQL", "6 SQL"), steps, "V1 is only recorded as the baseline; the rest run");
+        assertEquals(List.of("1 BASELINE", "2 SQL", "3 SQL", "4 SQL", "5 SQL", "6 SQL", "7 SQL"), steps, "V1 is only recorded as the baseline; the rest run");
         assertEquals("sent before encryption",
                 existing.queryForObject("SELECT body FROM direct_messages WHERE id = 1", String.class));
         assertEquals(0, existing.queryForObject(

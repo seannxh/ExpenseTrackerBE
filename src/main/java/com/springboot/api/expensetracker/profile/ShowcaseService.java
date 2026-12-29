@@ -10,6 +10,8 @@ import com.springboot.api.expensetracker.service.UserClock;
 import com.springboot.api.expensetracker.social.FollowRepository;
 import com.springboot.api.expensetracker.social.ProfileService;
 import com.springboot.api.expensetracker.social.UserProfile;
+import com.springboot.api.expensetracker.progress.ProgressResponse;
+import com.springboot.api.expensetracker.progress.ProgressService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,11 +37,13 @@ public class ShowcaseService {
     private final ExpenseRepository expenses;
     private final DealPostRepository posts;
     private final DealCommentRepository comments;
+    private final ProgressService progress;
     private final Clock clock = Clock.systemDefaultZone();
 
     public ShowcaseService(UserRepository users, ProfileService profiles, FollowRepository follows,
                            UserBlockRepository blocks, AssetRepository assets, ExpenseRepository expenses,
-                           DealPostRepository posts, DealCommentRepository comments) {
+                           DealPostRepository posts, DealCommentRepository comments, ProgressService progress) {
+        this.progress = progress;
         this.users = users;
         this.profiles = profiles;
         this.follows = follows;
@@ -70,15 +74,24 @@ public class ShowcaseService {
         List<AssetResponse> shown = self ? owned.stream().map(AssetResponse::ownerView).toList()
                 : owned.stream().filter(Asset::isShowOnProfile).map(AssetResponse::publicView).toList();
         boolean photos = self || owner.sharesPhotos();
+        boolean spending = self || owner.sharesSpending();
+        boolean level = self || owner.sharesLevel();
+        ProgressResponse habits = spending || level ? progress.progressOf(owner) : null;
+        java.util.Set<Long> noneHidden = java.util.Set.of(-1L);
         return new ShowcaseResponse(profile.getUsername(), status, true,
                 photos ? owner.getAvatarUrl() : null,
                 photos ? owner.getBackgroundUrl() : null,
                 self || owner.sharesNetWorth() ? AssetService.summarize(owned, AssetResponse::publicView).netWorth() : null,
                 shown,
-                self || owner.sharesSpending() ? monthSpending(owner) : null,
+                spending ? monthSpending(owner) : null,
                 self || owner.sharesPosts() ? postsBy(otherId) : null,
                 self || owner.sharesComments() ? commentsBy(otherId) : null,
-                self ? PrivacySettings.of(owner) : null);
+                self ? PrivacySettings.of(owner) : null,
+                follows.countFollowers(otherId, noneHidden), follows.countFollowing(otherId, noneHidden),
+                spending ? habits.percentSaved() : null,
+                level ? habits.level() : null,
+                level ? habits.badges() : null,
+                self ? progress.goals(email) : null);
     }
 
     @Transactional(readOnly = true)
@@ -128,7 +141,7 @@ public class ShowcaseService {
     private List<ShowcaseResponse.PostItem> postsBy(Long authorId) {
         return posts.findTop20ByAuthorIdAndStatusOrderByCreatedAtDescIdDesc(authorId, DealStatus.VISIBLE).stream()
                 .map(p -> new ShowcaseResponse.PostItem(p.getId(), p.getTitle(), p.getStore(), p.getPrice(),
-                        p.getCreatedAt()))
+                        p.isHasImage(), p.getCreatedAt()))
                 .toList();
     }
 

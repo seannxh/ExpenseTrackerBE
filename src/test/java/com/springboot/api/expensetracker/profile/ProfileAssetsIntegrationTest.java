@@ -177,6 +177,36 @@ class ProfileAssetsIntegrationTest {
     }
 
     @Test
+    void goalsShowProgressAndOnlyTheOwnerSeesThem() throws Exception {
+        Person me = signUp("Goal Setter");
+        Map<String, Object> goal = new HashMap<>();
+        goal.put("title", "New laptop");
+        goal.put("targetAmount", "1500");
+        goal.put("savedAmount", "300");
+        goal.put("imageUrl", "preset:laptop");
+        JsonNode made = read(send(post("/api/goals"), me.bearer, goal).andExpect(status().isCreated()));
+        assertEquals(20, made.get("percent").asInt());
+        goal.put("imageUrl", "javascript:alert(1)");
+        send(post("/api/goals"), me.bearer, goal).andExpect(status().isBadRequest());
+
+        JsonNode progress = read(send(get("/api/progress"), me.bearer, null).andExpect(status().isOk()));
+        assertEquals("Seedling", progress.get("level").get("name").asText());
+        assertEquals("dreamer", progress.get("badges").get(0).get("id").asText());
+
+        JsonNode own = read(send(get("/api/people/" + me.username + "/showcase"), me.bearer, null));
+        assertEquals(1, own.get("goals").size());
+        assertEquals("Seedling", own.get("level").get("name").asText());
+
+        Person friend = signUp("Goal Friend");
+        send(post("/api/people/" + me.username + "/follow"), friend.bearer, null).andExpect(status().isOk());
+        send(post("/api/people/" + friend.username + "/follow"), me.bearer, null).andExpect(status().isOk());
+        JsonNode seen = read(send(get("/api/people/" + me.username + "/showcase"), friend.bearer, null));
+        assertNull(seen.get("goals"), "goals stay private");
+        assertNotNull(seen.get("level"), "levels show to mutual followers by default");
+        assertNull(seen.get("percentSaved"), "spending stays hidden by default");
+    }
+
+    @Test
     void photoLinksMustBeHttps() throws Exception {
         Person me = signUp("Photo Person");
         send(put("/api/profile/photos"), me.bearer, Map.of("avatarUrl", "http://example.com/a.png"))
