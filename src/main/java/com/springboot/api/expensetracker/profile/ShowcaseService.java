@@ -39,13 +39,15 @@ public class ShowcaseService {
     private final DealCommentRepository comments;
     private final ProgressService progress;
     private final ProfileImageRepository images;
+    private final AssetPhotoRepository assetPhotos;
     static final int MAX_PHOTO_BYTES = 1_500_000;
     private final Clock clock = Clock.systemDefaultZone();
 
     public ShowcaseService(UserRepository users, ProfileService profiles, FollowRepository follows,
                            UserBlockRepository blocks, AssetRepository assets, ExpenseRepository expenses,
                            DealPostRepository posts, DealCommentRepository comments, ProgressService progress,
-                           ProfileImageRepository images) {
+                           ProfileImageRepository images, AssetPhotoRepository assetPhotos) {
+        this.assetPhotos = assetPhotos;
         this.images = images;
         this.progress = progress;
         this.users = users;
@@ -153,6 +155,28 @@ public class ShowcaseService {
     public void removePhoto(ProfileImage.Kind kind, String email) {
         UserModel me = requireUser(email);
         images.findByUserIdAndKind(me.getId(), kind).ifPresent(images::delete);
+    }
+
+    /**
+     * An asset's uploaded photo, under the asset's own rule: the owner, or someone they follow each other with when
+     * the asset is shown on the profile. Anyone else gets "not found".
+     */
+    @Transactional(readOnly = true)
+    public AssetPhoto assetPhoto(String username, Long assetId, String email) {
+        UserModel me = requireUser(email);
+        UserProfile profile = profiles.requireByUsername(username);
+        Long otherId = profile.getUserId();
+        boolean blocked = blocks.existsByBlockerIdAndBlockedId(me.getId(), otherId)
+                || blocks.existsByBlockerIdAndBlockedId(otherId, me.getId());
+        Asset asset = assets.findById(assetId).filter(a -> a.getUserId().equals(otherId))
+                .orElseThrow(() -> ApiException.notFound("No photo"));
+        FollowStatus status = statusBetween(me.getId(), otherId);
+        boolean allowed = !blocked && (status == FollowStatus.SELF
+                || (status.canSeeProfile() && asset.isShowOnProfile()));
+        if (!allowed) {
+            throw ApiException.notFound("No photo");
+        }
+        return assetPhotos.findByAssetId(assetId).orElseThrow(() -> ApiException.notFound("No photo"));
     }
 
     /** The photo, only for someone who may see this profile's photos. Anyone else gets "not found". */

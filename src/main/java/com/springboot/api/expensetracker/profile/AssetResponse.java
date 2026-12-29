@@ -20,7 +20,7 @@ public record AssetResponse(Long id, AssetType type, String name, BigDecimal val
                             java.time.LocalDate loanStart, String coinId, String coinSymbol, BigDecimal quantity,
                             BigDecimal costBasis, String walletAddress, String walletChain,
                             java.util.List<WalletHoldings.Priced> holdings, String street, String unit, String city,
-                            String state, String zip) {
+                            String state, String zip, Instant photoUpdatedAt) {
 
     public static AssetResponse ownerView(Asset a) {
         return new AssetResponse(a.getId(), a.getType(), a.getName(), a.getValue(), equityOf(a), a.getType().isDebt(),
@@ -29,14 +29,14 @@ public record AssetResponse(Long id, AssetType type, String name, BigDecimal val
                 a.getColor(), a.getBedrooms(), a.getBathrooms(), a.getSquareFeet(), a.getLoanTermYears(),
                 a.getLoanOriginal(), a.getLoanStart(), a.getCoinId(), a.getCoinSymbol(), a.getQuantity(), a.getCostBasis(),
                 a.getWalletAddress(), a.getWalletChain(), WalletHoldings.read(a.getWalletHoldings()), a.getStreet(),
-                a.getUnit(), a.getCity(), a.getState(), a.getZip());
+                a.getUnit(), a.getCity(), a.getState(), a.getZip(), a.getPhotoUpdatedAt());
     }
 
     public static AssetResponse publicView(Asset a) {
         return new AssetResponse(a.getId(), a.getType(), a.getName(), a.getValue(), equityOf(a), a.getType().isDebt(),
                 null, null, null, null, null, null, null, a.getPurchaseYear(), null, a.getImageUrl(), a.getColor(),
                 a.getBedrooms(), a.getBathrooms(), a.getSquareFeet(), null, null, null,
-                a.getCoinId(), a.getCoinSymbol(), null, null, null, null, null, null, null, null, null, null);
+                a.getCoinId(), a.getCoinSymbol(), null, null, null, null, null, null, null, null, null, null, a.getPhotoUpdatedAt());
     }
 
     /** What the asset adds to net worth: negative for a debt. */

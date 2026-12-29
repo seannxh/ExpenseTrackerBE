@@ -54,6 +54,18 @@ public class ShowcaseController {
                 .body(img.getData());
     }
 
+    /** A home or car photo, shown under the same rule as the asset itself. */
+    @GetMapping("/people/{username}/assets/{id}/image")
+    public org.springframework.http.ResponseEntity<byte[]> assetPhoto(@PathVariable String username, @PathVariable Long id,
+                                                                      Authentication auth) {
+        AssetPhoto img = showcases.assetPhoto(username, id, auth.getName());
+        return org.springframework.http.ResponseEntity.ok()
+                .contentType(org.springframework.http.MediaType.parseMediaType(img.getContentType()))
+                .cacheControl(org.springframework.http.CacheControl.noCache().cachePrivate())
+                .header("X-Content-Type-Options", "nosniff")
+                .body(img.getData());
+    }
+
     private static ProfileImage.Kind kindOf(String kind) {
         return switch (kind) {
             case "avatar" -> ProfileImage.Kind.AVATAR;

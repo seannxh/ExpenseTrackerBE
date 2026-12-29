@@ -94,6 +94,42 @@ class ProfileAssetsIntegrationTest {
     }
 
     @Test
+    void aHomePhotoIsSeenOnlyByWhoeverMaySeeTheHome() throws Exception {
+        Person owner = signUp("Photo Owner");
+        long id = read(send(post("/api/assets"), owner.bearer, home())).get("id").asLong();
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10, 0, 0, 0, 13, 'I', 'H', 'D', 'R'};
+        JsonNode saved = read(mvc.perform(multipart("/api/assets/" + id + "/image")
+                        .file(new org.springframework.mock.web.MockMultipartFile("image", "home.png", "image/png", png))
+                        .header("Authorization", owner.bearer))
+                .andExpect(status().isOk()));
+        assertTrue(saved.hasNonNull("photoUpdatedAt"));
+        String photo = "/api/people/" + owner.username + "/assets/" + id + "/image";
+        send(get(photo), owner.bearer, null).andExpect(status().isOk());
+        send(get("/api/assets/" + id + "/image"), owner.bearer, null).andExpect(status().isOk());
+
+        // A friend who follows back still can't see it until the home is shown on the profile.
+        Person friend = signUp("Photo Friend");
+        send(post("/api/people/" + owner.username + "/follow"), friend.bearer, null).andExpect(status().isOk());
+        send(post("/api/people/" + friend.username + "/follow"), owner.bearer, null).andExpect(status().isOk());
+        send(get(photo), friend.bearer, null).andExpect(status().isNotFound());
+        Map<String, Object> shown = home();
+        shown.put("showOnProfile", true);
+        send(put("/api/assets/" + id), owner.bearer, shown).andExpect(status().isOk());
+        send(get(photo), friend.bearer, null).andExpect(status().isOk());
+
+        Person stranger = signUp("Photo Stranger");
+        send(get(photo), stranger.bearer, null).andExpect(status().isNotFound());
+
+        // Not a picture: refused. Then removing the photo hides it from everyone.
+        mvc.perform(multipart("/api/assets/" + id + "/image")
+                        .file(new org.springframework.mock.web.MockMultipartFile("image", "x.png", "image/png", "not a picture".getBytes()))
+                        .header("Authorization", owner.bearer))
+                .andExpect(status().isBadRequest());
+        send(delete("/api/assets/" + id + "/image"), owner.bearer, null).andExpect(status().isOk());
+        send(get(photo), owner.bearer, null).andExpect(status().isNotFound());
+    }
+
+    @Test
     void reValuingAHomeSavesTheEstimateOncePerDay() throws Exception {
         Person me = signUp("Home Owner");
         long id = read(send(post("/api/assets"), me.bearer, home())).get("id").asLong();

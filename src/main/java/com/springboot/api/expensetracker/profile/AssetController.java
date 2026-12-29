@@ -50,6 +50,29 @@ public class AssetController {
         return assets.syncLinked(auth.getName());
     }
 
+    /** Upload your own photo of a home or car (JPEG, PNG or WebP, up to 1.5 MB). */
+    @PostMapping(value = "/{id}/image", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    public AssetResponse uploadPhoto(@PathVariable Long id, @RequestParam("image") org.springframework.web.multipart.MultipartFile image,
+                                     Authentication auth) throws java.io.IOException {
+        return assets.uploadPhoto(id, image.getBytes(), auth.getName());
+    }
+
+    /** Your own asset's photo. */
+    @GetMapping("/{id}/image")
+    public org.springframework.http.ResponseEntity<byte[]> photo(@PathVariable Long id, Authentication auth) {
+        AssetPhoto img = assets.ownPhoto(id, auth.getName());
+        return org.springframework.http.ResponseEntity.ok()
+                .contentType(org.springframework.http.MediaType.parseMediaType(img.getContentType()))
+                .cacheControl(org.springframework.http.CacheControl.noCache().cachePrivate())
+                .header("X-Content-Type-Options", "nosniff")
+                .body(img.getData());
+    }
+
+    @DeleteMapping("/{id}/image")
+    public AssetResponse removePhoto(@PathVariable Long id, Authentication auth) {
+        return assets.removePhoto(id, auth.getName());
+    }
+
     /** Finds a photo of the car from its year, model and color. */
     @PostMapping("/{id}/photo")
     public AssetResponse findCarPhoto(@PathVariable Long id, Authentication auth) {
