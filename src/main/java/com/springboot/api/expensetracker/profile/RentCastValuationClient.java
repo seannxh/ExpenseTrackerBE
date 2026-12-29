@@ -43,9 +43,13 @@ public class RentCastValuationClient implements HomeValuationClient {
     }
 
     @Override
-    public Optional<Estimate> estimate(String address) {
-        String url = UriComponentsBuilder.fromHttpUrl(baseUrl + "/avm/value")
-                .queryParam("address", address).encode().toUriString();
+    public Optional<Estimate> estimate(Property p) {
+        UriComponentsBuilder uri = UriComponentsBuilder.fromHttpUrl(baseUrl + "/avm/value")
+                .queryParam("address", p.address()).queryParam("propertyType", "Single Family");
+        if (p.bedrooms() != null) uri.queryParam("bedrooms", p.bedrooms());
+        if (p.bathrooms() != null) uri.queryParam("bathrooms", p.bathrooms());
+        if (p.squareFeet() != null) uri.queryParam("squareFootage", p.squareFeet());
+        String url = uri.encode().toUriString();
         HttpHeaders headers = new HttpHeaders();
         headers.set("X-Api-Key", apiKey);
         headers.set(HttpHeaders.ACCEPT, "application/json");
@@ -56,7 +60,8 @@ public class RentCastValuationClient implements HomeValuationClient {
                 return Optional.empty();
             }
             return Optional.of(new Estimate(Money.of(root.get("price").decimalValue()),
-                    decimalOrNull(root, "priceRangeLow"), decimalOrNull(root, "priceRangeHigh")));
+                    decimalOrNull(root, "priceRangeLow"), decimalOrNull(root, "priceRangeHigh"),
+                    root.path("subjectProperty").path("formattedAddress").asText(null)));
         } catch (HttpClientErrorException e) {
             int code = e.getStatusCode().value();
             if (code == 404 || code == 400) {

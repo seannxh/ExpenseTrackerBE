@@ -20,7 +20,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -100,16 +99,18 @@ class ProfileAssetsIntegrationTest {
         send(post("/api/assets/" + id + "/revalue"), me.bearer, null).andExpect(status().isServiceUnavailable());
 
         when(valuations.isConfigured()).thenReturn(true);
-        when(valuations.estimate(anyString())).thenReturn(Optional.of(new HomeValuationClient.Estimate(
-                new BigDecimal("345000.00"), new BigDecimal("330000.00"), new BigDecimal("360000.00"))));
+        when(valuations.estimate(org.mockito.ArgumentMatchers.any())).thenReturn(Optional.of(new HomeValuationClient.Estimate(
+                new BigDecimal("345000.00"), new BigDecimal("330000.00"), new BigDecimal("360000.00"), "123 Main St, Houston, TX 77002")));
         JsonNode result = read(send(post("/api/assets/" + id + "/revalue"), me.bearer, null).andExpect(status().isOk()));
-        assertEquals(0, new BigDecimal("345000.00").compareTo(result.get("asset").get("value").decimalValue()));
-        assertEquals(0, new BigDecimal("320000.00").compareTo(result.get("previousValue").decimalValue()));
+        assertEquals(0, new BigDecimal("345000.00").compareTo(result.get("estimate").decimalValue()));
+        assertEquals(0, new BigDecimal("320000.00").compareTo(result.get("asset").get("value").decimalValue()),
+                "your own value stays until you choose the estimate");
+        assertEquals("123 Main St, Houston, TX 77002", result.get("matchedAddress").asText());
 
         send(post("/api/assets/" + id + "/revalue"), me.bearer, null).andExpect(status().isTooManyRequests());
 
         long second = read(send(post("/api/assets"), me.bearer, home())).get("id").asLong();
-        when(valuations.estimate(anyString())).thenThrow(new HomeValuationClient.LookupFailed(
+        when(valuations.estimate(org.mockito.ArgumentMatchers.any())).thenThrow(new HomeValuationClient.LookupFailed(
                 HomeValuationClient.LookupFailed.Reason.KEY_REJECTED, "RentCast returned 401"));
         JsonNode rejected = read(send(post("/api/assets/" + second + "/revalue"), me.bearer, null)
                 .andExpect(status().isServiceUnavailable()));

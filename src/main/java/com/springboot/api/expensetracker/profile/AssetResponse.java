@@ -15,18 +15,22 @@ import java.time.Instant;
 public record AssetResponse(Long id, AssetType type, String name, BigDecimal value, BigDecimal equity, boolean debt,
                             AssetSource source, Boolean showOnProfile, String address, BigDecimal loanBalance,
                             BigDecimal interestRate, Integer paymentsLeft, BigDecimal monthlyPayment,
-                            Integer purchaseYear, Instant valuedAt, String imageUrl, String color) {
+                            Integer purchaseYear, Instant valuedAt, String imageUrl, String color, Integer bedrooms,
+                            BigDecimal bathrooms, Integer squareFeet, Integer loanTermYears, BigDecimal loanOriginal,
+                            java.time.LocalDate loanStart) {
 
     public static AssetResponse ownerView(Asset a) {
         return new AssetResponse(a.getId(), a.getType(), a.getName(), a.getValue(), equityOf(a), a.getType().isDebt(),
                 a.getSource(), a.isShowOnProfile(), a.getAddress(), a.getLoanBalance(), a.getInterestRate(),
                 a.getPaymentsLeft(), a.getMonthlyPayment(), a.getPurchaseYear(), a.getValuedAt(), a.getImageUrl(),
-                a.getColor());
+                a.getColor(), a.getBedrooms(), a.getBathrooms(), a.getSquareFeet(), a.getLoanTermYears(),
+                a.getLoanOriginal(), a.getLoanStart());
     }
 
     public static AssetResponse publicView(Asset a) {
         return new AssetResponse(a.getId(), a.getType(), a.getName(), a.getValue(), equityOf(a), a.getType().isDebt(),
-                null, null, null, null, null, null, null, a.getPurchaseYear(), null, a.getImageUrl(), a.getColor());
+                null, null, null, null, null, null, null, a.getPurchaseYear(), null, a.getImageUrl(), a.getColor(),
+                a.getBedrooms(), a.getBathrooms(), a.getSquareFeet(), null, null, null);
     }
 
     /** What the asset adds to net worth: negative for a debt. */
