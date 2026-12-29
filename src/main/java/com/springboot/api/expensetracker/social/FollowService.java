@@ -1,5 +1,6 @@
 package com.springboot.api.expensetracker.social;
 
+import org.springframework.http.HttpStatus;
 import com.springboot.api.expensetracker.community.DealPostRepository;
 import com.springboot.api.expensetracker.community.DealStatus;
 import com.springboot.api.expensetracker.community.UserBlockRepository;
@@ -103,6 +104,7 @@ public class FollowService {
     public FollowListResponse followers(String username, Integer page, String email) {
         UserModel me = profiles.requireUser(email);
         UserProfile them = friends.findVisible(me, username);
+        requireProfileVisible(me.getId(), them.getUserId());
         return list(follows.followersOf(them.getUserId(), hiddenFrom(me.getId()), pageOf(page)), true, me.getId());
     }
 
@@ -110,7 +112,20 @@ public class FollowService {
     public FollowListResponse following(String username, Integer page, String email) {
         UserModel me = profiles.requireUser(email);
         UserProfile them = friends.findVisible(me, username);
+        requireProfileVisible(me.getId(), them.getUserId());
         return list(follows.followingOf(them.getUserId(), hiddenFrom(me.getId()), pageOf(page)), false, me.getId());
+    }
+
+    /**
+     * The lists are part of the profile, so they follow its rule: only you and people you follow each other with
+     * can see them. Anyone else gets the same answer as for the rest of a private profile.
+     */
+    private void requireProfileVisible(Long meId, Long otherId) {
+        boolean visible = meId.equals(otherId)
+                || (follows.existsByFollowerIdAndFollowedId(meId, otherId) && follows.existsByFollowerIdAndFollowedId(otherId, meId));
+        if (!visible) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "This account is private. Follow each other to see who they follow.");
+        }
     }
 
     /** Your own counts, for the Settings and profile header. */
