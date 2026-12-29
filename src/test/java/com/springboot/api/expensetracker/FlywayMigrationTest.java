@@ -58,7 +58,12 @@ class FlywayMigrationTest {
         existing.execute("CREATE TABLE direct_messages (id BIGINT NOT NULL PRIMARY KEY, body VARCHAR(1000))");
         existing.update("INSERT INTO direct_messages (id, body) VALUES (1, 'sent before encryption')");
 
-        Flyway.configure().dataSource(url, "sa", "").baselineOnMigrate(true).baselineVersion("1").load().migrate();
+        Flyway flyway = Flyway.configure().dataSource(url, "sa", "").baselineOnMigrate(true).baselineVersion("1").load();
+        // The app records the baseline itself with plain SQL, because TiDB rejects Flyway's CREATE TABLE ... AS SELECT.
+        FlywayBaselineConfig.recordBaselineIfNeeded(flyway);
+        assertEquals(1, existing.queryForObject("SELECT COUNT(*) FROM \"flyway_schema_history\"", Integer.class));
+        flyway.migrate();
+        FlywayBaselineConfig.recordBaselineIfNeeded(flyway); // a second start changes nothing
 
         List<String> steps = existing.queryForList("SELECT \"version\" || ' ' || \"type\" FROM \"flyway_schema_history\" "
                 + "WHERE \"version\" IS NOT NULL ORDER BY \"installed_rank\"", String.class);
