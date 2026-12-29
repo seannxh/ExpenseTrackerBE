@@ -106,6 +106,13 @@ class ProfileAssetsIntegrationTest {
 
         send(post("/api/assets/" + id + "/revalue"), me.bearer, null).andExpect(status().isTooManyRequests());
 
+        long second = read(send(post("/api/assets"), me.bearer, home())).get("id").asLong();
+        when(valuations.estimate(anyString())).thenThrow(new HomeValuationClient.LookupFailed(
+                HomeValuationClient.LookupFailed.Reason.KEY_REJECTED, "RentCast returned 401"));
+        JsonNode rejected = read(send(post("/api/assets/" + second + "/revalue"), me.bearer, null)
+                .andExpect(status().isServiceUnavailable()));
+        assertTrue(rejected.toString().contains("RENTCAST_API_KEY"));
+
         Person other = signUp("Not Mine");
         send(post("/api/assets/" + id + "/revalue"), other.bearer, null).andExpect(status().isNotFound());
     }
