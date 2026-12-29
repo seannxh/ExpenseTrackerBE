@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
+import java.util.List;
 
 public interface FollowRepository extends JpaRepository<Follow, Long> {
 
@@ -27,6 +28,10 @@ public interface FollowRepository extends JpaRepository<Follow, Long> {
 
     @Query("select f from Follow f where f.followerId = :userId and f.followedId not in :hidden order by f.createdAt desc, f.id desc")
     Page<Follow> followingOf(@Param("userId") Long userId, @Param("hidden") Collection<Long> hidden, Pageable page);
+
+    /** Which of these people {@code followerId} follows, in one query instead of one per person. */
+    @Query("select f.followedId from Follow f where f.followerId = :followerId and f.followedId in :ids")
+    List<Long> followedAmong(@Param("followerId") Long followerId, @Param("ids") Collection<Long> ids);
 
     @Modifying(flushAutomatically = true)
     @Query("delete from Follow f where f.followerId = :follower and f.followedId = :followed")

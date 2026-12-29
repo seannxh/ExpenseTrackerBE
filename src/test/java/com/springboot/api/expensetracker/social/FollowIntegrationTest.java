@@ -171,4 +171,19 @@ class FollowIntegrationTest {
         assertEquals(0, me.get("followers").asInt());
         assertEquals(0, me.get("following").asInt());
     }
+
+    @Test
+    void aProfilesCountsLeaveOutTheSamePeopleAsItsLists() throws Exception {
+        Person viewer = signUp("Count Viewer");
+        Person owner = signUp("Count Owner");
+        Person blocked = signUp("Count Blocked");
+        send(post("/api/people/" + owner.username + "/follow"), viewer.bearer, null).andExpect(status().isOk());
+        send(post("/api/people/" + viewer.username + "/follow"), owner.bearer, null).andExpect(status().isOk());
+        send(post("/api/people/" + owner.username + "/follow"), blocked.bearer, null).andExpect(status().isOk());
+        send(post("/api/people/" + blocked.username + "/block"), viewer.bearer, null).andExpect(status().is2xxSuccessful());
+
+        JsonNode list = read(send(get("/api/people/" + owner.username + "/followers"), viewer.bearer, null));
+        JsonNode showcase = read(send(get("/api/people/" + owner.username + "/showcase"), viewer.bearer, null));
+        assertEquals(list.get("people").size(), showcase.get("followers").asInt(), "someone you blocked isn't counted or listed");
+    }
 }

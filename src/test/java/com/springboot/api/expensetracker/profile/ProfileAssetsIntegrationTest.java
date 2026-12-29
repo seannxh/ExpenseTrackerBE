@@ -250,8 +250,12 @@ class ProfileAssetsIntegrationTest {
         assertEquals("ETH", made.get("coinSymbol").asText());
 
         when(prices.usd(org.mockito.ArgumentMatchers.anyCollection())).thenReturn(Map.of("ethereum", new BigDecimal("4000")));
-        JsonNode worth = read(send(get("/api/assets"), me.bearer, null));
+        JsonNode saved = read(send(get("/api/assets"), me.bearer, null));
+        assertNotEquals(0, new BigDecimal("2000.00").compareTo(saved.get("netWorth").decimalValue()), "the plain list shows saved values right away");
+        JsonNode worth = read(send(post("/api/assets/crypto/refresh"), me.bearer, null).andExpect(status().isOk()));
         assertEquals(0, new BigDecimal("2000.00").compareTo(worth.get("netWorth").decimalValue()), "net worth follows the price");
+        assertEquals(0, new BigDecimal("2000.00").compareTo(read(send(get("/api/assets"), me.bearer, null)).get("netWorth").decimalValue()),
+                "and the new value is saved");
 
         eth.remove("quantity");
         send(post("/api/assets"), me.bearer, eth).andExpect(status().isBadRequest());
@@ -281,7 +285,7 @@ class ProfileAssetsIntegrationTest {
 
         when(wallets.read(WalletService.Chain.EVM, addr)).thenReturn(java.util.Optional.of(List.of(
                 new WalletService.Holding("ethereum", "ETH", "Ethereum", new BigDecimal("2")))));
-        JsonNode worth = read(send(get("/api/assets"), me.bearer, null));
+        JsonNode worth = read(send(post("/api/assets/crypto/refresh"), me.bearer, null));
         assertEquals(0, new BigDecimal("6000.00").compareTo(worth.get("netWorth").decimalValue()), "it follows the wallet");
 
         w.put("walletAddress", "not-an-address");
