@@ -50,7 +50,7 @@ public final class SubscriptionDetector {
             boolean monthly = gap >= MIN_GAP_DAYS && gap <= MAX_GAP_DAYS;
             boolean samePrice = last.getAmount().subtract(previous.getAmount()).abs()
                     .compareTo(last.getAmount().multiply(PRICE_TOLERANCE)) <= 0;
-            LocalDate next = last.getDate().plusMonths(1);
+            LocalDate next = nextCharge(previous.getDate(), last.getDate());
             long until = ChronoUnit.DAYS.between(today, next);
             if (monthly && samePrice && until >= 0 && until <= withinDays) {
                 found.add(new Subscription(last.getTitle().trim(), Money.of(last.getAmount()), last.getCategory(), last.getDate(), next));
@@ -62,5 +62,18 @@ public final class SubscriptionDetector {
 
     static String key(String title) {
         return title.trim().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * A month after the last charge, on the billing day. A plan billed on the 31st is charged on the 30th in a
+     * 30-day month, so when the last charge sat on the month's last day, the earlier charge shows the real day.
+     */
+    static LocalDate nextCharge(LocalDate previous, LocalDate last) {
+        LocalDate next = last.plusMonths(1);
+        boolean shortened = last.getDayOfMonth() == last.lengthOfMonth() && previous.getDayOfMonth() > last.getDayOfMonth();
+        if (!shortened) {
+            return next;
+        }
+        return next.withDayOfMonth(Math.min(previous.getDayOfMonth(), next.lengthOfMonth()));
     }
 }

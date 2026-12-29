@@ -57,4 +57,14 @@ class SubscriptionDetectorTest {
                 row("Hulu", 9.99, "2026-09-20", "Subscriptions"),
                 row("Hulu", 9.99, "2026-10-20", "Subscriptions")), TODAY, 31).isEmpty());
     }
+
+    @Test
+    void aPlanBilledOnThe31stComesBackOnThe31st() {
+        assertEquals(LocalDate.of(2026, 12, 31),
+                SubscriptionDetector.nextCharge(LocalDate.of(2026, 10, 31), LocalDate.of(2026, 11, 30)));
+        assertEquals(LocalDate.of(2027, 2, 28),
+                SubscriptionDetector.nextCharge(LocalDate.of(2026, 12, 31), LocalDate.of(2027, 1, 31)));
+        assertEquals(LocalDate.of(2026, 12, 5),
+                SubscriptionDetector.nextCharge(LocalDate.of(2026, 10, 5), LocalDate.of(2026, 11, 5)));
+    }
 }
