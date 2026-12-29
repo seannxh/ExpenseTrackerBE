@@ -83,8 +83,14 @@ class FollowIntegrationTest {
         JsonNode followers = read(send(get("/api/people/" + star.username + "/followers"), star.bearer, null));
         assertEquals(fan.username, followers.get("people").get(0).get("username").asText());
         assertFalse(followers.get("people").get(0).get("iFollow").asBoolean());
-        assertEquals(star.username, read(send(get("/api/people/" + fan.username + "/following"), star.bearer, null))
+        assertEquals(star.username, read(send(get("/api/people/" + fan.username + "/following"), fan.bearer, null))
                 .get("people").get(0).get("username").asText());
+        // Fan's lists are private to star until they follow each other.
+        send(get("/api/people/" + fan.username + "/following"), star.bearer, null).andExpect(status().isForbidden());
+        send(get("/api/people/" + fan.username + "/followers"), star.bearer, null).andExpect(status().isForbidden());
+        send(post("/api/people/" + fan.username + "/follow"), star.bearer, null).andExpect(status().isOk());
+        send(get("/api/people/" + fan.username + "/following"), star.bearer, null).andExpect(status().isOk());
+        send(delete("/api/people/" + fan.username + "/follow"), star.bearer, null).andExpect(status().isOk());
 
         JsonNode unfollowed = read(send(delete("/api/people/" + star.username + "/follow"), fan.bearer, null).andExpect(status().isOk()));
         assertFalse(unfollowed.get("iFollow").asBoolean());
