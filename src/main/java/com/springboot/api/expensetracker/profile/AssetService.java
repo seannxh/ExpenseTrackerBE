@@ -24,6 +24,8 @@ import java.util.function.Function;
 @Service
 public class AssetService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(AssetService.class);
+
     /** Free RentCast plans allow few lookups a month, so one home can be re-valued once a day. */
     static final Duration REVALUE_COOLDOWN = Duration.ofDays(1);
     static final int MAX_ASSETS = 50;
@@ -167,8 +169,16 @@ public class AssetService {
         try {
             estimate = valuations.estimate(asset.getAddress())
                     .orElseThrow(() -> ApiException.notFound("We couldn't find an estimate for that address"));
-        } catch (IllegalStateException e) {
-            throw new ApiException(HttpStatus.BAD_GATEWAY, "The home value service isn't answering. Try again later.");
+        } catch (HomeValuationClient.LookupFailed e) {
+            log.warn("Home value lookup failed: {}", e.getMessage());
+            throw switch (e.reason()) {
+                case KEY_REJECTED -> new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "RentCast didn't accept the API key. Check that RENTCAST_API_KEY on the server matches your key and that the key is active in your RentCast dashboard.");
+                case LIMIT_REACHED -> ApiException.tooManyRequests(
+                        "This month's free home value lookups are used up. Try again next month.");
+                case UNAVAILABLE -> new ApiException(HttpStatus.BAD_GATEWAY,
+                        "RentCast isn't answering right now. Try again in a few minutes.");
+            };
         }
         BigDecimal previous = asset.getValue();
         asset.setValue(estimate.value());

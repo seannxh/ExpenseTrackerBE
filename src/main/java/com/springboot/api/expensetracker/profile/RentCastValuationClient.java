@@ -8,7 +8,6 @@ import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
@@ -59,12 +58,19 @@ public class RentCastValuationClient implements HomeValuationClient {
             return Optional.of(new Estimate(Money.of(root.get("price").decimalValue()),
                     decimalOrNull(root, "priceRangeLow"), decimalOrNull(root, "priceRangeHigh")));
         } catch (HttpClientErrorException e) {
-            if (e.getStatusCode() == HttpStatus.NOT_FOUND) {
-                return Optional.empty();
+            int code = e.getStatusCode().value();
+            if (code == 404 || code == 400) {
+                return Optional.empty(); // RentCast couldn't match the address
             }
-            throw new IllegalStateException("RentCast returned " + e.getStatusCode().value());
-        } catch (java.io.IOException e) {
-            throw new IllegalStateException("RentCast sent a response we couldn't read");
+            if (code == 401 || code == 403) {
+                throw new LookupFailed(LookupFailed.Reason.KEY_REJECTED, "RentCast returned " + code);
+            }
+            if (code == 429) {
+                throw new LookupFailed(LookupFailed.Reason.LIMIT_REACHED, "RentCast returned 429");
+            }
+            throw new LookupFailed(LookupFailed.Reason.UNAVAILABLE, "RentCast returned " + code);
+        } catch (org.springframework.web.client.RestClientException | java.io.IOException e) {
+            throw new LookupFailed(LookupFailed.Reason.UNAVAILABLE, "RentCast didn't answer");
         }
     }
 
