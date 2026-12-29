@@ -12,6 +12,22 @@ public interface HomeValuationClient {
     /** False until the provider's API key is set, so the app can say so instead of failing. */
     boolean isConfigured();
 
-    /** Empty when the provider has no estimate for that address. */
+    /** Why a lookup failed, worded for the person who pressed the button. */
+    class LookupFailed extends RuntimeException {
+        public enum Reason { KEY_REJECTED, LIMIT_REACHED, UNAVAILABLE }
+
+        private final Reason reason;
+
+        public LookupFailed(Reason reason, String detail) {
+            super(detail);
+            this.reason = reason;
+        }
+
+        public Reason reason() {
+            return reason;
+        }
+    }
+
+    /** Empty when the provider has no estimate for that address. Throws {@link LookupFailed} otherwise. */
     Optional<Estimate> estimate(String address);
 }
