@@ -87,6 +87,19 @@ public class Asset {
 
     private java.time.LocalDate loanStart;
 
+    /** For crypto: CoinGecko's id for the coin (such as "ethereum"), how much is held, and what it cost in all. */
+    @Column(length = 60)
+    private String coinId;
+
+    @Column(length = 20)
+    private String coinSymbol;
+
+    @Column(precision = 28, scale = 10)
+    private BigDecimal quantity;
+
+    @Column(precision = 12, scale = 2)
+    private BigDecimal costBasis;
+
     /** A car's color, as the owner wrote it. */
     @Column(length = 30)
     private String color;
