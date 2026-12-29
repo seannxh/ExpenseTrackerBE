@@ -44,12 +44,7 @@ public class RentCastValuationClient implements HomeValuationClient {
 
     @Override
     public Optional<Estimate> estimate(Property p) {
-        UriComponentsBuilder uri = UriComponentsBuilder.fromHttpUrl(baseUrl + "/avm/value")
-                .queryParam("address", p.address()).queryParam("propertyType", "Single Family");
-        if (p.bedrooms() != null) uri.queryParam("bedrooms", p.bedrooms());
-        if (p.bathrooms() != null) uri.queryParam("bathrooms", p.bathrooms());
-        if (p.squareFeet() != null) uri.queryParam("squareFootage", p.squareFeet());
-        String url = uri.encode().toUriString();
+        String url = valueUrl(baseUrl, p);
         HttpHeaders headers = new HttpHeaders();
         headers.set("X-Api-Key", apiKey);
         headers.set(HttpHeaders.ACCEPT, "application/json");
@@ -77,6 +72,20 @@ public class RentCastValuationClient implements HomeValuationClient {
         } catch (org.springframework.web.client.RestClientException | java.io.IOException e) {
             throw new LookupFailed(LookupFailed.Reason.UNAVAILABLE, "RentCast didn't answer");
         }
+    }
+
+    /**
+     * The lookup address. Only what the owner filled in is sent: a wrong home type (say, a house when it's a condo)
+     * moves the estimate more than leaving it out, so RentCast picks the type itself when none is set.
+     */
+    static String valueUrl(String baseUrl, Property p) {
+        UriComponentsBuilder uri = UriComponentsBuilder.fromHttpUrl(baseUrl + "/avm/value")
+                .queryParam("address", p.address());
+        if (p.homeType() != null) uri.queryParam("propertyType", p.homeType().label());
+        if (p.bedrooms() != null) uri.queryParam("bedrooms", p.bedrooms());
+        if (p.bathrooms() != null) uri.queryParam("bathrooms", p.bathrooms());
+        if (p.squareFeet() != null) uri.queryParam("squareFootage", p.squareFeet());
+        return uri.encode().toUriString();
     }
 
     private static java.math.BigDecimal decimalOrNull(JsonNode root, String field) {

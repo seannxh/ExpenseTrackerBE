@@ -10,7 +10,7 @@ public interface HomeValuationClient {
     }
 
     /** The address and whatever details the owner gave; nulls are left out of the request. */
-    record Property(String address, Integer bedrooms, BigDecimal bathrooms, Integer squareFeet) {
+    record Property(String address, Integer bedrooms, BigDecimal bathrooms, Integer squareFeet, HomeType homeType) {
     }
 
     /** False until the provider's API key is set, so the app can say so instead of failing. */

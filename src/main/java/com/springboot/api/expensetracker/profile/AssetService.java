@@ -273,7 +273,7 @@ public class AssetService {
         HomeValuationClient.Estimate estimate;
         try {
             estimate = valuations.estimate(new HomeValuationClient.Property(asset.getAddress(), asset.getBedrooms(),
-                            asset.getBathrooms(), asset.getSquareFeet()))
+                            asset.getBathrooms(), asset.getSquareFeet(), asset.getHomeType()))
                     .orElseThrow(() -> ApiException.notFound("We couldn't find an estimate for that address"));
         } catch (HomeValuationClient.LookupFailed e) {
             log.warn("Home value lookup failed: {}", e.getMessage());
@@ -349,6 +349,7 @@ public class AssetService {
         asset.setBedrooms(home ? r.bedrooms() : null);
         asset.setBathrooms(home ? r.bathrooms() : null);
         asset.setSquareFeet(home ? r.squareFeet() : null);
+        asset.setHomeType(home ? r.homeType() : null);
         asset.setLoanTermYears(loan || r.type().isDebt() ? r.loanTermYears() : null);
         asset.setLoanOriginal(loan || r.type().isDebt() ? Money.of(r.loanOriginal()) : null);
         asset.setLoanStart(loan || r.type().isDebt() ? r.loanStart() : null);

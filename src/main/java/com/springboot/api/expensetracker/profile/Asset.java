@@ -81,6 +81,11 @@ public class Asset {
     /** When a photo was last uploaded for this asset; null when there is none. */
     private Instant photoUpdatedAt;
 
+    /** House, townhouse, condo and so on; null until the owner picks one, and then the estimate doesn't guess. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private HomeType homeType;
+
     /** How long the mortgage or loan runs, such as 30. */
     private Integer loanTermYears;
 
