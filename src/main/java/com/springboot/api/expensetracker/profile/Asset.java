@@ -100,6 +100,33 @@ public class Asset {
     @Column(precision = 12, scale = 2)
     private BigDecimal costBasis;
 
+    /** A public wallet address on {@link #walletChain} that the holdings are read from. Only the owner sees it. */
+    @Column(length = 120)
+    private String walletAddress;
+
+    @Column(length = 20)
+    private String walletChain;
+
+    /** What the wallet held at the last read, as JSON: coin, network, amount and dollar value. */
+    @Column(length = 4000)
+    private String walletHoldings;
+
+    /** A home's address in parts; {@link #address} is built from them for the value estimate. */
+    @Column(length = 120)
+    private String street;
+
+    @Column(length = 30)
+    private String unit;
+
+    @Column(length = 80)
+    private String city;
+
+    @Column(length = 2)
+    private String state;
+
+    @Column(length = 10)
+    private String zip;
+
     /** A car's color, as the owner wrote it. */
     @Column(length = 30)
     private String color;

@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import java.math.BigDecimal;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -33,6 +34,7 @@ class ProfileAssetsIntegrationTest {
     @Autowired ObjectMapper json;
     @MockBean HomeValuationClient valuations;
     @MockBean CryptoPriceService prices;
+    @MockBean WalletService wallets;
     @MockBean com.springboot.api.expensetracker.bank.BankService banks;
 
     private record Person(String bearer, String username) {
@@ -253,6 +255,62 @@ class ProfileAssetsIntegrationTest {
 
         eth.remove("quantity");
         send(post("/api/assets"), me.bearer, eth).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void aWalletShowsEveryPricedCoinAndSkipsTheRest() throws Exception {
+        Person me = signUp("Wallet Holder");
+        String addr = "0x52908400098527886E0F7030069857D2E4169EE7";
+        when(prices.usd(org.mockito.ArgumentMatchers.anyCollection()))
+                .thenReturn(Map.of("ethereum", new BigDecimal("3000"), "tether", new BigDecimal("1")));
+        when(wallets.read(WalletService.Chain.EVM, addr)).thenReturn(java.util.Optional.of(List.of(
+                new WalletService.Holding("ethereum", "ETH", "Ethereum", new BigDecimal("1")),
+                new WalletService.Holding("ethereum", "ETH", "Base", new BigDecimal("0.5")),
+                new WalletService.Holding("tether", "USDT", "Ethereum", new BigDecimal("250")),
+                new WalletService.Holding("scam-airdrop", "FREE", "Ethereum", new BigDecimal("1000000")))));
+        Map<String, Object> w = new HashMap<>();
+        w.put("type", "CRYPTO");
+        w.put("name", "My wallet");
+        w.put("value", "0");
+        w.put("walletChain", "EVM");
+        w.put("walletAddress", addr);
+        JsonNode made = read(send(post("/api/assets"), me.bearer, w).andExpect(status().isCreated()));
+        assertEquals(0, new BigDecimal("4750.00").compareTo(made.get("value").decimalValue()), "unpriced coins don't count");
+        assertEquals(3, made.get("holdings").size());
+        assertEquals("Ethereum", made.get("holdings").get(0).get("network").asText(), "biggest first");
+
+        when(wallets.read(WalletService.Chain.EVM, addr)).thenReturn(java.util.Optional.of(List.of(
+                new WalletService.Holding("ethereum", "ETH", "Ethereum", new BigDecimal("2")))));
+        JsonNode worth = read(send(get("/api/assets"), me.bearer, null));
+        assertEquals(0, new BigDecimal("6000.00").compareTo(worth.get("netWorth").decimalValue()), "it follows the wallet");
+
+        w.put("walletAddress", "not-an-address");
+        send(post("/api/assets"), me.bearer, w).andExpect(status().isBadRequest());
+        w.put("walletChain", "MOON");
+        w.put("walletAddress", addr);
+        send(post("/api/assets"), me.bearer, w).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void aHomeAddressInPartsBuildsTheFullAddress() throws Exception {
+        Person me = signUp("Home Owner");
+        Map<String, Object> home = new HashMap<>();
+        home.put("type", "HOME");
+        home.put("name", "Our place");
+        home.put("value", "300000");
+        home.put("street", "123 Main St");
+        home.put("unit", "Apt 4");
+        home.put("city", "Houston");
+        home.put("state", "tx");
+        home.put("zip", "77002");
+        JsonNode made = read(send(post("/api/assets"), me.bearer, home).andExpect(status().isCreated()));
+        assertEquals("123 Main St Apt 4, Houston, TX 77002", made.get("address").asText());
+        assertEquals("TX", made.get("state").asText());
+        home.put("zip", "7700");
+        send(post("/api/assets"), me.bearer, home).andExpect(status().isBadRequest());
+        home.put("zip", "77002");
+        home.remove("city");
+        send(post("/api/assets"), me.bearer, home).andExpect(status().isBadRequest());
     }
 
     @Test
