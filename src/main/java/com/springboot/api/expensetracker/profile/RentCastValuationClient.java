@@ -1,0 +1,74 @@
+package com.springboot.api.expensetracker.profile;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.springboot.api.expensetracker.model.Money;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.web.client.RestTemplateBuilder;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.RestTemplate;
+import org.springframework.web.util.UriComponentsBuilder;
+
+import java.time.Duration;
+import java.util.Optional;
+
+/**
+ * RentCast's value estimate (AVM). The key comes from RENTCAST_API_KEY and is only ever sent in the request header,
+ * never logged.
+ */
+@Component
+public class RentCastValuationClient implements HomeValuationClient {
+
+    private final RestTemplate http;
+    private final ObjectMapper json;
+    private final String apiKey;
+    private final String baseUrl;
+
+    public RentCastValuationClient(RestTemplateBuilder builder, ObjectMapper json,
+                                   @Value("${app.valuation.rentcast.api-key:}") String apiKey,
+                                   @Value("${app.valuation.rentcast.base-url:https://api.rentcast.io/v1}") String baseUrl) {
+        this.http = builder.setConnectTimeout(Duration.ofSeconds(5)).setReadTimeout(Duration.ofSeconds(20)).build();
+        this.json = json;
+        this.apiKey = apiKey.trim();
+        this.baseUrl = baseUrl.trim().replaceAll("/+$", "");
+    }
+
+    @Override
+    public boolean isConfigured() {
+        return !apiKey.isEmpty();
+    }
+
+    @Override
+    public Optional<Estimate> estimate(String address) {
+        String url = UriComponentsBuilder.fromHttpUrl(baseUrl + "/avm/value")
+                .queryParam("address", address).encode().toUriString();
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("X-Api-Key", apiKey);
+        headers.set(HttpHeaders.ACCEPT, "application/json");
+        try {
+            String body = http.exchange(url, HttpMethod.GET, new HttpEntity<>(headers), String.class).getBody();
+            JsonNode root = json.readTree(body == null ? "{}" : body);
+            if (!root.path("price").isNumber()) {
+                return Optional.empty();
+            }
+            return Optional.of(new Estimate(Money.of(root.get("price").decimalValue()),
+                    decimalOrNull(root, "priceRangeLow"), decimalOrNull(root, "priceRangeHigh")));
+        } catch (HttpClientErrorException e) {
+            if (e.getStatusCode() == HttpStatus.NOT_FOUND) {
+                return Optional.empty();
+            }
+            throw new IllegalStateException("RentCast returned " + e.getStatusCode().value());
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException("RentCast sent a response we couldn't read");
+        }
+    }
+
+    private static java.math.BigDecimal decimalOrNull(JsonNode root, String field) {
+        return root.path(field).isNumber() ? Money.of(root.get(field).decimalValue()) : null;
+    }
+}

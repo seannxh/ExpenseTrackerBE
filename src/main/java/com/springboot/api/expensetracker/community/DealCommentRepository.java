@@ -30,4 +30,7 @@ public interface DealCommentRepository extends JpaRepository<DealComment, Long> 
     @Modifying
     @Query("delete from DealComment c where c.postId in :postIds")
     void deleteByPostIdIn(@Param("postIds") Collection<Long> postIds);
+
+    /** A person's newest visible comments, for their profile. */
+    List<DealComment> findTop20ByAuthorIdAndStatusOrderByCreatedAtDescIdDesc(Long authorId, DealStatus status);
 }
