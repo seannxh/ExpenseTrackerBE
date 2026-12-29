@@ -1,5 +1,7 @@
 package com.springboot.api.expensetracker.social;
 
+import com.springboot.api.expensetracker.repository.UserRepository;
+
 import com.springboot.api.expensetracker.community.DealPost;
 import com.springboot.api.expensetracker.community.DealPostRepository;
 import com.springboot.api.expensetracker.community.DealStatus;
@@ -40,7 +42,7 @@ public class MessageService {
     private static final Logger log = LoggerFactory.getLogger(MessageService.class);
 
     private final ConversationRepository conversations;
-    private final ConversationCreator creator;
+    private final UserRepository users;
     private final DirectMessageRepository messages;
     private final MessageReportRepository reports;
     private final DealPostRepository posts;
@@ -49,11 +51,11 @@ public class MessageService {
     private final MessageCipher cipher;
     private final Clock clock = Clock.systemUTC();
 
-    public MessageService(ConversationRepository conversations, ConversationCreator creator,
+    public MessageService(ConversationRepository conversations, UserRepository users,
                           DirectMessageRepository messages, MessageReportRepository reports, DealPostRepository posts,
                           FriendService friends, ProfileService profiles, MessageCipher cipher) {
         this.conversations = conversations;
-        this.creator = creator;
+        this.users = users;
         this.messages = messages;
         this.reports = reports;
         this.posts = posts;
@@ -201,6 +203,11 @@ public class MessageService {
         }
     }
 
+    /**
+     * The pair's conversation, made here on the first message. It is made in this same transaction: made in a
+     * separate one, the row was committed after this transaction had already taken its snapshot, so on the live
+     * database (TiDB) the first message to a new friend failed with a 500 while the second worked.
+     */
     private Long conversationFor(Long a, Long b) {
         long low = Math.min(a, b);
         long high = Math.max(a, b);
@@ -208,12 +215,17 @@ public class MessageService {
         if (existing.isPresent()) {
             return existing.get().getId();
         }
+        Conversation c = new Conversation();
+        c.setLowUser(users.getReferenceById(low));
+        c.setLowUserId(low);
+        c.setHighUser(users.getReferenceById(high));
+        c.setHighUserId(high);
+        c.setCreatedAt(Instant.now(clock));
         try {
-            return creator.create(low, high);
+            return conversations.saveAndFlush(c).getId();
         } catch (DataIntegrityViolationException e) {
-            return conversations.findByLowUserIdAndHighUserId(low, high)
-                    .map(Conversation::getId)
-                    .orElseThrow(() -> e);
+            // Both friends sent their very first message at the same moment, and the other one made the chat.
+            throw ApiException.conflict("That didn't go through. Please send it again.");
         }
     }
 
