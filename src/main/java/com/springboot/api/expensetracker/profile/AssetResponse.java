@@ -18,21 +18,25 @@ public record AssetResponse(Long id, AssetType type, String name, BigDecimal val
                             Integer purchaseYear, Instant valuedAt, String imageUrl, String color, Integer bedrooms,
                             BigDecimal bathrooms, Integer squareFeet, Integer loanTermYears, BigDecimal loanOriginal,
                             java.time.LocalDate loanStart, String coinId, String coinSymbol, BigDecimal quantity,
-                            BigDecimal costBasis) {
+                            BigDecimal costBasis, String walletAddress, String walletChain,
+                            java.util.List<WalletHoldings.Priced> holdings, String street, String unit, String city,
+                            String state, String zip) {
 
     public static AssetResponse ownerView(Asset a) {
         return new AssetResponse(a.getId(), a.getType(), a.getName(), a.getValue(), equityOf(a), a.getType().isDebt(),
                 a.getSource(), a.isShowOnProfile(), a.getAddress(), a.getLoanBalance(), a.getInterestRate(),
                 a.getPaymentsLeft(), a.getMonthlyPayment(), a.getPurchaseYear(), a.getValuedAt(), a.getImageUrl(),
                 a.getColor(), a.getBedrooms(), a.getBathrooms(), a.getSquareFeet(), a.getLoanTermYears(),
-                a.getLoanOriginal(), a.getLoanStart(), a.getCoinId(), a.getCoinSymbol(), a.getQuantity(), a.getCostBasis());
+                a.getLoanOriginal(), a.getLoanStart(), a.getCoinId(), a.getCoinSymbol(), a.getQuantity(), a.getCostBasis(),
+                a.getWalletAddress(), a.getWalletChain(), WalletHoldings.read(a.getWalletHoldings()), a.getStreet(),
+                a.getUnit(), a.getCity(), a.getState(), a.getZip());
     }
 
     public static AssetResponse publicView(Asset a) {
         return new AssetResponse(a.getId(), a.getType(), a.getName(), a.getValue(), equityOf(a), a.getType().isDebt(),
                 null, null, null, null, null, null, null, a.getPurchaseYear(), null, a.getImageUrl(), a.getColor(),
                 a.getBedrooms(), a.getBathrooms(), a.getSquareFeet(), null, null, null,
-                a.getCoinId(), a.getCoinSymbol(), null, null);
+                a.getCoinId(), a.getCoinSymbol(), null, null, null, null, null, null, null, null, null, null);
     }
 
     /** What the asset adds to net worth: negative for a debt. */

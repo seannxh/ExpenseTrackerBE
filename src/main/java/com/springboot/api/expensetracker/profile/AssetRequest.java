@@ -45,7 +45,14 @@ public record AssetRequest(
         @Digits(integer = 18, fraction = 10, message = "Amount can have at most 10 decimal places") BigDecimal quantity,
         @DecimalMin(value = "0", message = "What you paid can't be negative")
         @DecimalMax(value = "9999999999.99", message = "What you paid is too large")
-        @Digits(integer = 10, fraction = 2, message = "What you paid can have at most 2 decimal places") BigDecimal costBasis) {
+        @Digits(integer = 10, fraction = 2, message = "What you paid can have at most 2 decimal places") BigDecimal costBasis,
+        @Size(max = 120, message = "Wallet address is too long") String walletAddress,
+        @Size(max = 20, message = "Pick a network from the list") String walletChain,
+        @Size(max = 120, message = "Street is too long") String street,
+        @Size(max = 30, message = "Unit is too long") String unit,
+        @Size(max = 80, message = "City is too long") String city,
+        @Pattern(regexp = "^$|^[A-Za-z]{2}$", message = "State should be two letters, like TX") String state,
+        @Pattern(regexp = "^$|^\\d{5}(-\\d{4})?$", message = "Zip code should be 5 digits") String zip) {
 
     public static final int MAX_NAME = 80;
     public static final int MAX_ADDRESS = 200;

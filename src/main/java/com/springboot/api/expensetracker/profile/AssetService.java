@@ -15,6 +15,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.Optional;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -36,6 +39,7 @@ public class AssetService {
     private final BankService banks;
     private final CarPhotoClient photos;
     private final CryptoPriceService prices;
+    private final WalletService wallets;
     private final Clock clock;
 
     /** Plaid investment subtypes that are retirement accounts; any other investment account is a brokerage. */
@@ -44,7 +48,8 @@ public class AssetService {
             "non-taxable brokerage account");
 
     public AssetService(AssetRepository assets, UserRepository users, HomeValuationClient valuations, BankService banks,
-                        CarPhotoClient photos, CryptoPriceService prices) {
+                        CarPhotoClient photos, CryptoPriceService prices, WalletService wallets) {
+        this.wallets = wallets;
         this.photos = photos;
         this.prices = prices;
         this.assets = assets;
@@ -60,24 +65,46 @@ public class AssetService {
                 AssetResponse::ownerView);
     }
 
-    /** Re-prices crypto holdings at the latest (cached) prices. A coin with no price keeps its last value. */
+    /** Re-reads wallets and re-prices crypto at the latest (cached) prices. Anything that can't be read keeps its value. */
     public List<Asset> refreshCrypto(List<Asset> list) {
-        List<String> coins = list.stream().filter(a -> a.getType() == AssetType.CRYPTO && a.getCoinId() != null)
-                .map(Asset::getCoinId).distinct().toList();
-        if (coins.isEmpty()) {
+        List<Asset> crypto = list.stream().filter(a -> a.getType() == AssetType.CRYPTO).toList();
+        if (crypto.isEmpty()) {
             return list;
         }
-        Map<String, BigDecimal> usd = prices.usd(coins);
+        Map<Asset, List<WalletService.Holding>> read = new IdentityHashMap<>();
+        Set<String> coins = new HashSet<>();
+        for (Asset a : crypto) {
+            if (a.getWalletAddress() != null) {
+                WalletService.Chain.parse(a.getWalletChain()).flatMap(c -> wallets.read(c, a.getWalletAddress()))
+                        .ifPresent(h -> read.put(a, h));
+                read.getOrDefault(a, List.of()).forEach(h -> coins.add(h.coinId()));
+                WalletHoldings.read(a.getWalletHoldings()).forEach(h -> coins.add(h.coinId()));
+            } else if (a.getCoinId() != null) {
+                coins.add(a.getCoinId());
+            }
+        }
+        Map<String, BigDecimal> usd = coins.isEmpty() ? Map.of() : prices.usd(coins);
         Instant now = Instant.now(clock);
-        for (Asset a : list) {
-            BigDecimal price = a.getType() == AssetType.CRYPTO ? usd.get(a.getCoinId()) : null;
-            if (price != null && a.getQuantity() != null) {
-                BigDecimal value = Money.of(price.multiply(a.getQuantity()));
-                if (value.compareTo(a.getValue()) != 0) {
-                    a.setValue(value);
-                    a.setValuedAt(now);
-                    assets.save(a);
+        for (Asset a : crypto) {
+            BigDecimal value = null;
+            if (a.getWalletAddress() != null) {
+                List<WalletService.Holding> held = read.containsKey(a) ? read.get(a) : WalletHoldings.asHoldings(a.getWalletHoldings());
+                List<WalletHoldings.Priced> priced = WalletHoldings.price(held, usd);
+                String json = WalletHoldings.write(priced);
+                if (!priced.isEmpty() || read.containsKey(a)) {
+                    value = WalletHoldings.total(priced);
+                    if (!json.equals(a.getWalletHoldings())) {
+                        a.setWalletHoldings(json);
+                        assets.save(a);
+                    }
                 }
+            } else if (usd.get(a.getCoinId()) != null && a.getQuantity() != null) {
+                value = Money.of(usd.get(a.getCoinId()).multiply(a.getQuantity()));
+            }
+            if (value != null && value.compareTo(a.getValue()) != 0) {
+                a.setValue(value);
+                a.setValuedAt(now);
+                assets.save(a);
             }
         }
         return list;
@@ -239,7 +266,26 @@ public class AssetService {
         }
         boolean home = r.type() == AssetType.HOME;
         boolean loan = r.type().canHaveLoan();
-        asset.setAddress(home && r.address() != null && !r.address().isBlank() ? r.address().trim() : null);
+        String street = home ? blankToNull(r.street()) : null;
+        if (street != null) {
+            if (blankToNull(r.city()) == null || blankToNull(r.state()) == null || blankToNull(r.zip()) == null) {
+                throw ApiException.badRequest("Add the city, state and zip code too");
+            }
+            asset.setStreet(street);
+            asset.setUnit(blankToNull(r.unit()));
+            asset.setCity(r.city().trim());
+            asset.setState(r.state().trim().toUpperCase(Locale.ROOT));
+            asset.setZip(r.zip().trim());
+            asset.setAddress(street + (asset.getUnit() == null ? "" : " " + asset.getUnit()) + ", " + asset.getCity() + ", "
+                    + asset.getState() + " " + asset.getZip());
+        } else {
+            asset.setStreet(null);
+            asset.setUnit(null);
+            asset.setCity(null);
+            asset.setState(null);
+            asset.setZip(null);
+            asset.setAddress(home && r.address() != null && !r.address().isBlank() ? r.address().trim() : null);
+        }
         asset.setLoanBalance(loan ? Money.of(r.loanBalance()) : null);
         asset.setInterestRate(loan || r.type().isDebt() ? r.interestRate() : null);
         asset.setPaymentsLeft(loan || r.type().isDebt() ? r.paymentsLeft() : null);
@@ -255,22 +301,54 @@ public class AssetService {
         asset.setLoanOriginal(loan || r.type().isDebt() ? Money.of(r.loanOriginal()) : null);
         asset.setLoanStart(loan || r.type().isDebt() ? r.loanStart() : null);
         boolean crypto = r.type() == AssetType.CRYPTO;
-        if (crypto && (r.coinId() == null || r.coinId().isBlank() || r.quantity() == null)) {
-            throw ApiException.badRequest("Pick a coin and enter how much you hold");
+        String wallet = crypto && r.walletAddress() != null && !r.walletAddress().isBlank() ? r.walletAddress().trim() : null;
+        if (crypto && wallet == null && (r.coinId() == null || r.coinId().isBlank() || r.quantity() == null)) {
+            throw ApiException.badRequest("Pick a coin and enter how much you hold, or add a wallet address");
         }
-        asset.setCoinId(crypto ? r.coinId() : null);
-        asset.setCoinSymbol(crypto && r.coinSymbol() != null ? r.coinSymbol().trim().toUpperCase(Locale.ROOT) : null);
-        asset.setQuantity(crypto ? r.quantity().stripTrailingZeros() : null);
-        asset.setCostBasis(crypto ? Money.of(r.costBasis()) : null);
-        if (crypto) {
-            BigDecimal price = prices.usd(List.of(r.coinId())).get(r.coinId());
-            if (price != null) {
-                asset.setValue(Money.of(price.multiply(asset.getQuantity())));
-                asset.setValuedAt(Instant.now(clock));
+        if (wallet != null) {
+            WalletService.Chain chain = WalletService.Chain.parse(r.walletChain())
+                    .orElseThrow(() -> ApiException.badRequest("Pick the wallet's network"));
+            if (!chain.validAddress(wallet)) {
+                throw ApiException.badRequest("That doesn't look like a " + chain.label + " address");
+            }
+            boolean same = wallet.equals(asset.getWalletAddress()) && chain.name().equals(asset.getWalletChain());
+            List<WalletService.Holding> held = wallets.read(chain, wallet)
+                    .or(() -> same ? Optional.of(WalletHoldings.asHoldings(asset.getWalletHoldings())) : Optional.empty())
+                    .orElseThrow(() -> ApiException.badRequest("Couldn't read that wallet just now. Try again in a minute"));
+            Set<String> ids = new HashSet<>();
+            held.forEach(h -> ids.add(h.coinId()));
+            List<WalletHoldings.Priced> priced = WalletHoldings.price(held, ids.isEmpty() ? Map.of() : prices.usd(ids));
+            asset.setWalletAddress(wallet);
+            asset.setWalletChain(chain.name());
+            asset.setWalletHoldings(WalletHoldings.write(priced));
+            asset.setCoinId(chain.coinId);
+            asset.setCoinSymbol(chain.symbol);
+            asset.setQuantity(null);
+            asset.setCostBasis(Money.of(r.costBasis()));
+            asset.setValue(WalletHoldings.total(priced));
+            asset.setValuedAt(Instant.now(clock));
+        } else {
+            asset.setWalletAddress(null);
+            asset.setWalletChain(null);
+            asset.setWalletHoldings(null);
+            asset.setCoinId(crypto ? r.coinId() : null);
+            asset.setCoinSymbol(crypto && r.coinSymbol() != null ? r.coinSymbol().trim().toUpperCase(Locale.ROOT) : null);
+            asset.setQuantity(crypto ? r.quantity().stripTrailingZeros() : null);
+            asset.setCostBasis(crypto ? Money.of(r.costBasis()) : null);
+            if (crypto) {
+                BigDecimal price = prices.usd(List.of(r.coinId())).get(r.coinId());
+                if (price != null) {
+                    asset.setValue(Money.of(price.multiply(asset.getQuantity())));
+                    asset.setValuedAt(Instant.now(clock));
+                }
             }
         }
         asset.setColor(r.type() == AssetType.VEHICLE && r.color() != null && !r.color().isBlank() ? r.color().trim() : null);
         asset.setUpdatedAt(Instant.now(clock));
+    }
+
+    private static String blankToNull(String v) {
+        return v == null || v.isBlank() ? null : v.trim();
     }
 
     private Asset requireOwn(Long id, String email) {
