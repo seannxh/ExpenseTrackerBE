@@ -292,7 +292,14 @@ public class MessageService {
         if (text == null) {
             return "Shared a deal";
         }
-        String b = text.replaceAll("\\s+", " ");
-        return b.length() <= PREVIEW_LENGTH ? b : b.substring(0, PREVIEW_LENGTH - 1) + "…";
+        return shorten(text.replaceAll("\\s+", " "));
+    }
+
+    /** Cuts a preview to {@link #PREVIEW_LENGTH} characters without splitting an emoji in half. */
+    static String shorten(String b) {
+        if (b.codePointCount(0, b.length()) <= PREVIEW_LENGTH) {
+            return b;
+        }
+        return b.substring(0, b.offsetByCodePoints(0, PREVIEW_LENGTH - 1)) + "…";
     }
 }

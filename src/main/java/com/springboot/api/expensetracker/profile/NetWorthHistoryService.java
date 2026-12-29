@@ -1,5 +1,7 @@
 package com.springboot.api.expensetracker.profile;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.springboot.api.expensetracker.exception.ApiException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -22,6 +24,8 @@ import java.util.List;
  */
 @Service
 public class NetWorthHistoryService {
+
+    private static final Logger log = LoggerFactory.getLogger(NetWorthHistoryService.class);
 
     /** What the chart can ask for. */
     public enum Range { MONTH, YEAR, ALL }
@@ -88,7 +92,12 @@ public class NetWorthHistoryService {
     @Scheduled(cron = "${app.net-worth.cron:0 45 23 * * *}", zone = "${app.alerts.zone:America/Chicago}")
     public void recordEveryone() {
         for (Long userId : assets.findUserIdsWithAssets()) {
-            record(userId, AssetService.summarize(assets.findByUserIdOrderByCreatedAtAscIdAsc(userId), AssetResponse::ownerView));
+            try {
+                record(userId, AssetService.summarize(assets.findByUserIdOrderByCreatedAtAscIdAsc(userId), AssetResponse::ownerView));
+            } catch (RuntimeException e) {
+                // One person's bad row shouldn't cost everyone else their point for the day.
+                log.warn("Couldn't save the daily net worth point for user {}: {}", userId, e.getMessage());
+            }
         }
     }
 }
