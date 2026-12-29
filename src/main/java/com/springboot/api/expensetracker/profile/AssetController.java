@@ -10,9 +10,22 @@ import org.springframework.web.bind.annotation.*;
 public class AssetController {
 
     private final AssetService assets;
+    private final NetWorthHistoryService history;
+    private final com.springboot.api.expensetracker.repository.UserRepository users;
 
-    public AssetController(AssetService assets) {
+    public AssetController(AssetService assets, NetWorthHistoryService history,
+                           com.springboot.api.expensetracker.repository.UserRepository users) {
         this.assets = assets;
+        this.history = history;
+        this.users = users;
+    }
+
+    /** Your net worth over time, one point a day: month, year or all. Only you can see it. */
+    @GetMapping("/history")
+    public java.util.List<NetWorthHistoryService.Point> history(@RequestParam(required = false) String range, Authentication auth) {
+        Long userId = users.findByEmailIgnoreCase(auth.getName())
+                .orElseThrow(() -> com.springboot.api.expensetracker.exception.ApiException.notFound("User not found")).getId();
+        return history.history(userId, NetWorthHistoryService.rangeOf(range));
     }
 
     /** Your assets and debts, with your net worth. */
