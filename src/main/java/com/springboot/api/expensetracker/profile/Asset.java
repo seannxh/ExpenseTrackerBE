@@ -1,0 +1,73 @@
+package com.springboot.api.expensetracker.profile;
+
+import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+
+/** Something a person owns or owes, shown on their profile and counted in their net worth. */
+@Getter
+@Setter
+@NoArgsConstructor
+@Entity
+@Table(name = "assets", indexes = @Index(name = "ix_assets_user", columnList = "userId"))
+public class Asset {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false)
+    private Long userId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private AssetType type;
+
+    @Column(nullable = false, length = AssetRequest.MAX_NAME)
+    private String name;
+
+    /** What it's worth, or for a debt, what is owed. Cents exactly. */
+    @Column(name = "current_value", nullable = false, precision = 12, scale = 2)
+    private BigDecimal value;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private AssetSource source = AssetSource.MANUAL;
+
+    /** The linked account's id once it syncs from Plaid. Null for manual assets. */
+    @Column(length = 100)
+    private String externalId;
+
+    /** Mutual followers see it only when this is on. Off by default. */
+    @Column(nullable = false)
+    private boolean showOnProfile;
+
+    /** A home's street address, used for the value estimate. Never shown to anyone else. */
+    @Column(length = AssetRequest.MAX_ADDRESS)
+    private String address;
+
+    /** What is left on the mortgage or car loan. */
+    @Column(precision = 12, scale = 2)
+    private BigDecimal loanBalance;
+
+    /** Yearly interest rate in percent, such as 6.125. */
+    @Column(precision = 6, scale = 3)
+    private BigDecimal interestRate;
+
+    private Integer paymentsLeft;
+
+    private Integer purchaseYear;
+
+    /** When the value last came from an estimate. Null when it was typed in. */
+    private Instant valuedAt;
+
+    @Column(nullable = false)
+    private Instant createdAt;
+
+    @Column(nullable = false)
+    private Instant updatedAt;
+}

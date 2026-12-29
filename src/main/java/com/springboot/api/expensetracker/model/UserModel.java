@@ -35,6 +35,9 @@ public class UserModel {
 
     private String avatarUrl;
 
+    /** The wide picture behind the profile picture. */
+    private String backgroundUrl;
+
     private Instant createdAt;
 
     // Null means "not set"; existing rows load with null.
@@ -55,6 +58,14 @@ public class UserModel {
     /** Emails a few days before a subscription renews. Null (never changed) means on. */
     private Boolean subscriptionAlerts;
 
+    // What mutual followers can see on this person's profile. Null (never changed) means the default:
+    // photos, posts and comments shown; net worth and spending hidden.
+    private Boolean sharePhotos;
+    private Boolean shareNetWorth;
+    private Boolean shareSpending;
+    private Boolean sharePosts;
+    private Boolean shareComments;
+
     @Override
     public String toString() {
         // Deliberately excludes the password hash.
@@ -67,6 +78,26 @@ public class UserModel {
 
     public boolean wantsSubscriptionAlerts() {
         return !Boolean.FALSE.equals(subscriptionAlerts);
+    }
+
+    public boolean sharesPhotos() {
+        return !Boolean.FALSE.equals(sharePhotos);
+    }
+
+    public boolean sharesNetWorth() {
+        return Boolean.TRUE.equals(shareNetWorth);
+    }
+
+    public boolean sharesSpending() {
+        return Boolean.TRUE.equals(shareSpending);
+    }
+
+    public boolean sharesPosts() {
+        return !Boolean.FALSE.equals(sharePosts);
+    }
+
+    public boolean sharesComments() {
+        return !Boolean.FALSE.equals(shareComments);
     }
 
     public boolean hasVerifiedEmail() {

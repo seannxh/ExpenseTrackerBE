@@ -111,4 +111,7 @@ public interface DealPostRepository extends JpaRepository<DealPost, Long> {
     @Modifying
     @Query("delete from DealPost p where p.authorId = :authorId")
     void deleteByAuthorId(@Param("authorId") Long authorId);
+
+    /** A person's newest live posts, for their profile. */
+    List<DealPost> findTop20ByAuthorIdAndStatusOrderByCreatedAtDescIdDesc(Long authorId, DealStatus status);
 }

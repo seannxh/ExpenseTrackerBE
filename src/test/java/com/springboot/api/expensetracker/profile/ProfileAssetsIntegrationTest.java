@@ -1,0 +1,161 @@
+package com.springboot.api.expensetracker.profile;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import java.math.BigDecimal;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class ProfileAssetsIntegrationTest {
+
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper json;
+    @MockBean HomeValuationClient valuations;
+
+    private record Person(String bearer, String username) {
+    }
+
+    private Person signUp(String name) throws Exception {
+        String body = json.writeValueAsString(Map.of("name", name, "email", "p" + UUID.randomUUID() + "@example.com", "password", "Password1"));
+        String session = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andReturn().getResponse().getCookie("session").getValue();
+        String bearer = "Bearer " + session;
+        return new Person(bearer, read(send(get("/api/profile"), bearer, null)).get("username").asText());
+    }
+
+    private ResultActions send(MockHttpServletRequestBuilder request, String bearer, Object body) throws Exception {
+        request.header("Authorization", bearer);
+        if (body != null) {
+            request.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
+        }
+        return mvc.perform(request);
+    }
+
+    private JsonNode read(ResultActions r) throws Exception {
+        return json.readTree(r.andReturn().getResponse().getContentAsString());
+    }
+
+    private Map<String, Object> home() {
+        Map<String, Object> h = new HashMap<>();
+        h.put("type", "HOME");
+        h.put("name", "Our house");
+        h.put("value", "320000.00");
+        h.put("address", "123 Main St, Houston, TX 77002");
+        h.put("loanBalance", "250000.00");
+        h.put("interestRate", "6.125");
+        h.put("paymentsLeft", 312);
+        h.put("purchaseYear", 2024);
+        return h;
+    }
+
+    @Test
+    void netWorthCountsLoansAndDebts() throws Exception {
+        Person me = signUp("Net Worth");
+        send(post("/api/assets"), me.bearer, home()).andExpect(status().isCreated());
+        send(post("/api/assets"), me.bearer, Map.of("type", "RETIREMENT", "name", "Roth IRA", "value", "12000.50"))
+                .andExpect(status().isCreated());
+        send(post("/api/assets"), me.bearer, Map.of("type", "CREDIT_CARD", "name", "Visa", "value", "1500.25"))
+                .andExpect(status().isCreated());
+
+        JsonNode worth = read(send(get("/api/assets"), me.bearer, null).andExpect(status().isOk()));
+        assertEquals(0, new BigDecimal("332000.50").compareTo(worth.get("owned").decimalValue()));
+        assertEquals(0, new BigDecimal("251500.25").compareTo(worth.get("owed").decimalValue()));
+        assertEquals(0, new BigDecimal("80500.25").compareTo(worth.get("netWorth").decimalValue()));
+        assertEquals("123 Main St, Houston, TX 77002", worth.get("assets").get(0).get("address").asText());
+
+        send(post("/api/assets"), me.bearer, Map.of("type", "CASH", "name", "", "value", "-1"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void reValuingAHomeSavesTheEstimateOncePerDay() throws Exception {
+        Person me = signUp("Home Owner");
+        long id = read(send(post("/api/assets"), me.bearer, home())).get("id").asLong();
+
+        when(valuations.isConfigured()).thenReturn(false);
+        send(post("/api/assets/" + id + "/revalue"), me.bearer, null).andExpect(status().isServiceUnavailable());
+
+        when(valuations.isConfigured()).thenReturn(true);
+        when(valuations.estimate(anyString())).thenReturn(Optional.of(new HomeValuationClient.Estimate(
+                new BigDecimal("345000.00"), new BigDecimal("330000.00"), new BigDecimal("360000.00"))));
+        JsonNode result = read(send(post("/api/assets/" + id + "/revalue"), me.bearer, null).andExpect(status().isOk()));
+        assertEquals(0, new BigDecimal("345000.00").compareTo(result.get("asset").get("value").decimalValue()));
+        assertEquals(0, new BigDecimal("320000.00").compareTo(result.get("previousValue").decimalValue()));
+
+        send(post("/api/assets/" + id + "/revalue"), me.bearer, null).andExpect(status().isTooManyRequests());
+
+        Person other = signUp("Not Mine");
+        send(post("/api/assets/" + id + "/revalue"), other.bearer, null).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void profilesArePrivateUnlessYouFollowEachOther() throws Exception {
+        Person owner = signUp("Private Owner");
+        Person fan = signUp("Fan Person");
+        Map<String, Object> shared = home();
+        shared.put("showOnProfile", true);
+        send(post("/api/assets"), owner.bearer, shared).andExpect(status().isCreated());
+        send(post("/api/assets"), owner.bearer, Map.of("type", "CASH", "name", "Savings", "value", "5000"))
+                .andExpect(status().isCreated());
+
+        send(post("/api/people/" + owner.username + "/follow"), fan.bearer, null).andExpect(status().isOk());
+        JsonNode oneWay = read(send(get("/api/people/" + owner.username + "/showcase"), fan.bearer, null));
+        assertFalse(oneWay.get("visible").asBoolean());
+        assertEquals("YOU_FOLLOW", oneWay.get("followStatus").asText());
+        assertNull(oneWay.get("assets"));
+
+        send(post("/api/people/" + fan.username + "/follow"), owner.bearer, null).andExpect(status().isOk());
+        JsonNode mutual = read(send(get("/api/people/" + owner.username + "/showcase"), fan.bearer, null));
+        assertTrue(mutual.get("visible").asBoolean());
+        assertEquals("MUTUAL", mutual.get("followStatus").asText());
+        assertEquals(1, mutual.get("assets").size(), "only the asset the owner shared");
+        assertNull(mutual.get("assets").get(0).get("address"), "a shared home never shows where it is");
+        assertNull(mutual.get("assets").get(0).get("loanBalance"));
+        assertNull(mutual.get("netWorth"), "net worth is hidden until the owner shares it");
+        assertNull(mutual.get("monthSpending"));
+        assertNotNull(mutual.get("posts"));
+        assertNull(mutual.get("privacy"), "only the owner sees their settings");
+
+        send(put("/api/profile/privacy"), owner.bearer, Map.of("netWorth", true, "posts", false)).andExpect(status().isOk());
+        JsonNode after = read(send(get("/api/people/" + owner.username + "/showcase"), fan.bearer, null));
+        assertEquals(0, new BigDecimal("75000.00").compareTo(after.get("netWorth").decimalValue()));
+        assertNull(after.get("posts"));
+
+        JsonNode own = read(send(get("/api/people/" + owner.username + "/showcase"), owner.bearer, null));
+        assertEquals("SELF", own.get("followStatus").asText());
+        assertEquals(2, own.get("assets").size());
+        assertTrue(own.get("privacy").get("netWorth").asBoolean());
+    }
+
+    @Test
+    void photoLinksMustBeHttps() throws Exception {
+        Person me = signUp("Photo Person");
+        send(put("/api/profile/photos"), me.bearer, Map.of("avatarUrl", "http://example.com/a.png"))
+                .andExpect(status().isBadRequest());
+        JsonNode saved = read(send(put("/api/profile/photos"), me.bearer,
+                Map.of("backgroundUrl", "https://example.com/bg.jpg")).andExpect(status().isOk()));
+        assertEquals("https://example.com/bg.jpg", saved.get("backgroundUrl").asText());
+    }
+}
