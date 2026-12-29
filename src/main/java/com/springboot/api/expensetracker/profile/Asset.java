@@ -60,6 +60,10 @@ public class Asset {
 
     private Integer paymentsLeft;
 
+    /** The monthly mortgage or loan payment. */
+    @Column(precision = 12, scale = 2)
+    private BigDecimal monthlyPayment;
+
     private Integer purchaseYear;
 
     /** When the value last came from an estimate. Null when it was typed in. */

@@ -57,12 +57,25 @@ public class PlaidClient {
         return !clientId.isEmpty() && !secret.isEmpty();
     }
 
-    /** @param accessToken null for a new bank; otherwise the login that needs repairing */
+    /** One account in a login, with Plaid's last known balance. */
+    public record Account(String id, String name, String mask, String type, String subtype, BigDecimal current) {
+    }
+
     public String createLinkToken(Long userId, String accessToken) {
+        return createLinkToken(userId, accessToken, false);
+    }
+
+    /**
+     * @param accessToken null for a new login; otherwise the login that needs repairing
+     * @param investments link a 401k, IRA or brokerage (Plaid Investments) instead of a bank's transactions
+     */
+    public String createLinkToken(Long userId, String accessToken, boolean investments) {
         Map<String, Object> body = new HashMap<>(Map.of(
                 "client_name", "Ledgerly", "language", "en", "country_codes", List.of("US"),
                 "user", Map.of("client_user_id", String.valueOf(userId))));
-        if (accessToken == null) {
+        if (accessToken == null && investments) {
+            body.put("products", List.of("investments"));
+        } else if (accessToken == null) {
             body.put("products", List.of("transactions"));
             body.put("transactions", Map.of("days_requested", 90));
         } else {
@@ -86,6 +99,18 @@ public class PlaidClient {
         r.path("removed").forEach(n -> removed.add(n.path("transaction_id").asText()));
         return new Page(transactions(r.path("added")), transactions(r.path("modified")), removed,
                 r.path("next_cursor").asText(""), r.path("has_more").asBoolean());
+    }
+
+    /** Every account in the login with its cached balance (/accounts/get, which costs nothing extra). */
+    public List<Account> accounts(String accessToken) {
+        List<Account> out = new ArrayList<>();
+        for (JsonNode a : post("/accounts/get", Map.of("access_token", accessToken)).path("accounts")) {
+            JsonNode current = a.path("balances").path("current");
+            out.add(new Account(a.path("account_id").asText(), a.path("name").asText(""), a.path("mask").asText(""),
+                    a.path("type").asText(""), a.path("subtype").asText(""),
+                    current.isNumber() ? current.decimalValue() : null));
+        }
+        return out;
     }
 
     public void removeItem(String accessToken) {

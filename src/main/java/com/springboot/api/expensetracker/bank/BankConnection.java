@@ -36,6 +36,14 @@ public class BankConnection {
     @Column(length = 500)
     private String syncCursor;
 
+    /** INVESTMENTS for a retirement or brokerage login, read only for balances. Null (older rows) means a bank. */
+    @Column(length = 20)
+    private String purpose;
+
+    public boolean isInvestments() {
+        return "INVESTMENTS".equals(purpose);
+    }
+
     /** The bank wants the user to sign in again before it shares anything more. */
     @Column(nullable = false)
     private boolean needsLogin;
