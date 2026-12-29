@@ -5,6 +5,7 @@ import com.springboot.api.expensetracker.mail.EmailSender;
 import com.springboot.api.expensetracker.model.RefreshToken;
 import com.springboot.api.expensetracker.repository.RefreshTokenRepository;
 import com.springboot.api.expensetracker.security.OAuthLoginCodes;
+import com.springboot.api.expensetracker.security.SessionService;
 import com.springboot.api.expensetracker.security.TokenHasher;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -140,6 +141,29 @@ class CookieAuthIntegrationTest {
     }
 
     @Test
+    void aRefreshWhoseAnswerGotLostCanBeSentAgain() throws Exception {
+        Browser b = signUp(email());
+        Cookie csrf = csrfCookie();
+        // The server swaps the IDs, but the answer never reaches the browser (it timed out while the server woke up).
+        mvc.perform(post("/api/auth/refresh").cookie(b.refresh(), csrf).header("X-XSRF-TOKEN", csrf.getValue()))
+                .andExpect(status().isOk());
+
+        // The browser still has the old refresh ID and tries again: it gets a working pair, not a sign-out.
+        MvcResult retried = mvc.perform(post("/api/auth/refresh").cookie(b.refresh(), csrf)
+                        .header("X-XSRF-TOKEN", csrf.getValue()))
+                .andExpect(status().isOk()).andReturn();
+        Cookie session = retried.getResponse().getCookie("session");
+        Cookie refresh = retried.getResponse().getCookie("refresh");
+        mvc.perform(get("/api/auth/me").cookie(session)).andExpect(status().isOk());
+        mvc.perform(post("/api/auth/refresh").cookie(refresh, csrf).header("X-XSRF-TOKEN", csrf.getValue()))
+                .andExpect(status().isOk());
+
+        // Once the IDs have moved on past the lost one, the old ID gets nothing.
+        mvc.perform(post("/api/auth/refresh").cookie(b.refresh(), csrf).header("X-XSRF-TOKEN", csrf.getValue()))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void reusingAnOldRefreshIdEndsEverySession() throws Exception {
         Browser b = signUp(email());
         Cookie csrf = csrfCookie();
@@ -149,14 +173,9 @@ class CookieAuthIntegrationTest {
         Cookie newSession = refreshed.getResponse().getCookie("session");
         Cookie newRefresh = refreshed.getResponse().getCookie("refresh");
 
-        // Right after the swap, a second tab sending the old ID only fails; the new session keeps working.
-        mvc.perform(post("/api/auth/refresh").cookie(b.refresh(), csrf).header("X-XSRF-TOKEN", csrf.getValue()))
-                .andExpect(status().isUnauthorized());
-        mvc.perform(get("/api/auth/me").cookie(newSession)).andExpect(status().isOk());
-
         // Later, the old refresh ID coming back means someone else has a copy of it.
         RefreshToken old = refreshTokens.findByTokenHash(TokenHasher.sha256(b.refresh().getValue())).orElseThrow();
-        old.setRotatedAt(Instant.now().minusSeconds(60));
+        old.setRotatedAt(Instant.now().minus(SessionService.REPLAY_WINDOW).minusSeconds(60));
         refreshTokens.save(old);
         mvc.perform(post("/api/auth/refresh").cookie(b.refresh(), csrf).header("X-XSRF-TOKEN", csrf.getValue()))
                 .andExpect(status().isUnauthorized());

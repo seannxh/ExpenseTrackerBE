@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 
 /**
@@ -25,7 +26,8 @@ import java.util.Optional;
  *   <li>a <b>refresh ID</b> (30 days by default) that is only used to get a new session ID when the old one runs out.</li>
  * </ul>
  * The database keeps only their SHA-256 hashes. Every refresh swaps the refresh ID for a new one (rotation). If an
- * old, already-swapped refresh ID shows up again, someone copied it, so every session of that user is ended.
+ * old, already-swapped refresh ID shows up again after a few minutes, someone copied it, so every session of that
+ * user is ended.
  *
  * <p>Unlike a JWT, a session can be ended on the server right away: deleting the row is enough.
  */
@@ -36,10 +38,12 @@ public class SessionService {
     private static final String INVALID_REFRESH = "Invalid or expired refresh token";
 
     /**
-     * Two tabs can run out at the same moment and both send the same refresh ID. The second one, a few seconds
-     * after the swap, is not theft, so it only fails; the tab then uses the cookie the first one got.
+     * A swapped refresh ID can come back for innocent reasons: two tabs ran out at the same moment, or the browser
+     * never got the answer to its last refresh (the server was waking up and the request timed out on the way back).
+     * Within this window, while the ID it was swapped for hasn't been swapped again, that browser just gets a fresh
+     * pair. After it, an old ID coming back means someone copied it.
      */
-    static final Duration SAME_BROWSER_GRACE = Duration.ofSeconds(30);
+    public static final Duration REPLAY_WINDOW = Duration.ofMinutes(5);
 
     /** What the browser gets after signing in: two IDs for its cookies and who signed in. */
     public record Tokens(String sessionId, String refreshId, Long userId) {
@@ -105,16 +109,33 @@ public class SessionService {
         RefreshToken stored = refreshTokens.findByTokenHash(TokenHasher.sha256(refreshId))
                 .orElseThrow(() -> ApiException.unauthorized(INVALID_REFRESH));
 
-        Instant now = Instant.now();
-        if (stored.getRotatedAt() != null && stored.getRotatedAt().plus(SAME_BROWSER_GRACE).isBefore(now)) {
-            // This refresh ID was swapped for a new one a while ago, so someone else has a copy of it.
-            log.warn("Reused refresh token for user id={}; ending all of their sessions", stored.getUserId());
-            endAllFor(stored.getUserId());
-            throw ApiException.unauthorized(INVALID_REFRESH);
+        // Micros, so the time saved in the database matches exactly when we look the next ID up by it.
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        if (stored.getRotatedAt() != null) {
+            return replay(stored, now);
         }
         if (stored.isRevoked() || !stored.getExpiresAt().isAfter(now)) {
             throw ApiException.unauthorized(INVALID_REFRESH);
         }
+        return rotate(stored, now);
+    }
+
+    /** An already-swapped refresh ID came back: a lost answer or a second tab, or a copy in someone else's hands. */
+    private Tokens replay(RefreshToken stored, Instant now) {
+        if (stored.getRotatedAt().plus(REPLAY_WINDOW).isBefore(now)) {
+            log.warn("Reused refresh token for user id={}; ending all of their sessions", stored.getUserId());
+            endAllFor(stored.getUserId());
+            throw ApiException.unauthorized(INVALID_REFRESH);
+        }
+        // The ID it was swapped for was made in the same instant. If that one is still unused, hand out a new pair.
+        RefreshToken next = refreshTokens.findFirstByUserIdAndCreatedAt(stored.getUserId(), stored.getRotatedAt())
+                .filter(t -> !t.isRevoked() && t.getRotatedAt() == null && t.getExpiresAt().isAfter(now))
+                .orElseThrow(() -> ApiException.unauthorized(INVALID_REFRESH));
+        return rotate(next, now);
+    }
+
+    /** Retires one refresh ID (and its session) and issues the next pair. */
+    private Tokens rotate(RefreshToken stored, Instant now) {
         stored.setRevoked(true);
         stored.setRotatedAt(now);
         refreshTokens.save(stored);
@@ -125,6 +146,7 @@ public class SessionService {
         next.setTokenHash(TokenHasher.sha256(newRefreshId));
         next.setUserId(stored.getUserId());
         next.setExpiresAt(now.plus(refreshTtl));
+        next.setCreatedAt(now);
         refreshTokens.save(next);
 
         return new Tokens(newSession(stored.getUserId(), next.getId(), now), newRefreshId, stored.getUserId());
