@@ -40,6 +40,7 @@ public class AssetService {
     private final CarPhotoClient photos;
     private final CryptoPriceService prices;
     private final WalletService wallets;
+    private final AssetPhotoRepository assetPhotos;
     private final Clock clock;
 
     /** Plaid investment subtypes that are retirement accounts; any other investment account is a brokerage. */
@@ -48,7 +49,9 @@ public class AssetService {
             "non-taxable brokerage account");
 
     public AssetService(AssetRepository assets, UserRepository users, HomeValuationClient valuations, BankService banks,
-                        CarPhotoClient photos, CryptoPriceService prices, WalletService wallets) {
+                        CarPhotoClient photos, CryptoPriceService prices, WalletService wallets,
+                        AssetPhotoRepository assetPhotos) {
+        this.assetPhotos = assetPhotos;
         this.wallets = wallets;
         this.photos = photos;
         this.prices = prices;
@@ -138,7 +141,9 @@ public class AssetService {
 
     @Transactional
     public void delete(Long id, String email) {
-        assets.delete(requireOwn(id, email));
+        Asset asset = requireOwn(id, email);
+        assetPhotos.deleteByAssetId(asset.getId());
+        assets.delete(asset);
     }
 
     /**
@@ -203,6 +208,47 @@ public class AssetService {
         String url = photos.find(query).or(() -> photos.find(asset.getName()))
                 .orElseThrow(() -> ApiException.notFound("We couldn't find a photo of that car. You can paste a link instead."));
         asset.setImageUrl(url);
+        asset.setUpdatedAt(Instant.now(clock));
+        return AssetResponse.ownerView(assets.save(asset));
+    }
+
+    /** Saves a JPEG, PNG or WebP photo for your home or car, replacing the old one. */
+    @Transactional
+    public AssetResponse uploadPhoto(Long id, byte[] data, String email) {
+        Asset asset = requireOwn(id, email);
+        if (asset.getType() != AssetType.HOME && asset.getType() != AssetType.VEHICLE) {
+            throw ApiException.badRequest("Only a home or a car can have a photo");
+        }
+        if (data.length == 0 || data.length > ShowcaseService.MAX_PHOTO_BYTES) {
+            throw ApiException.badRequest("Photos can be up to 1.5 MB");
+        }
+        String type = ShowcaseService.imageType(data);
+        if (type == null) {
+            throw ApiException.badRequest("Use a JPEG, PNG or WebP photo");
+        }
+        Instant now = Instant.now(clock);
+        AssetPhoto photo = assetPhotos.findByAssetId(asset.getId()).orElseGet(AssetPhoto::new);
+        photo.setAssetId(asset.getId());
+        photo.setContentType(type);
+        photo.setData(data);
+        photo.setUpdatedAt(now);
+        assetPhotos.save(photo);
+        asset.setPhotoUpdatedAt(now);
+        asset.setUpdatedAt(now);
+        return AssetResponse.ownerView(assets.save(asset));
+    }
+
+    @Transactional(readOnly = true)
+    public AssetPhoto ownPhoto(Long id, String email) {
+        Asset asset = requireOwn(id, email);
+        return assetPhotos.findByAssetId(asset.getId()).orElseThrow(() -> ApiException.notFound("No photo"));
+    }
+
+    @Transactional
+    public AssetResponse removePhoto(Long id, String email) {
+        Asset asset = requireOwn(id, email);
+        assetPhotos.deleteByAssetId(asset.getId());
+        asset.setPhotoUpdatedAt(null);
         asset.setUpdatedAt(Instant.now(clock));
         return AssetResponse.ownerView(assets.save(asset));
     }

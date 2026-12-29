@@ -78,6 +78,9 @@ public class Asset {
 
     private Integer squareFeet;
 
+    /** When a photo was last uploaded for this asset; null when there is none. */
+    private Instant photoUpdatedAt;
+
     /** How long the mortgage or loan runs, such as 30. */
     private Integer loanTermYears;
 
