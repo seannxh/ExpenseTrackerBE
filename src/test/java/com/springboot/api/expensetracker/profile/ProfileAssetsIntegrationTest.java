@@ -130,6 +130,23 @@ class ProfileAssetsIntegrationTest {
     }
 
     @Test
+    void theHomeTypeIsSavedAndSentWithTheEstimate() throws Exception {
+        Person me = signUp("Condo Owner");
+        Map<String, Object> condo = home();
+        condo.put("homeType", "CONDO");
+        JsonNode saved = read(send(post("/api/assets"), me.bearer, condo));
+        assertEquals("CONDO", saved.get("homeType").asText());
+
+        when(valuations.isConfigured()).thenReturn(true);
+        org.mockito.ArgumentCaptor<HomeValuationClient.Property> asked =
+                org.mockito.ArgumentCaptor.forClass(HomeValuationClient.Property.class);
+        when(valuations.estimate(asked.capture())).thenReturn(Optional.of(new HomeValuationClient.Estimate(
+                new BigDecimal("300000.00"), null, null, null)));
+        send(post("/api/assets/" + saved.get("id").asLong() + "/revalue"), me.bearer, null).andExpect(status().isOk());
+        assertEquals(HomeType.CONDO, asked.getValue().homeType());
+    }
+
+    @Test
     void reValuingAHomeSavesTheEstimateOncePerDay() throws Exception {
         Person me = signUp("Home Owner");
         long id = read(send(post("/api/assets"), me.bearer, home())).get("id").asLong();

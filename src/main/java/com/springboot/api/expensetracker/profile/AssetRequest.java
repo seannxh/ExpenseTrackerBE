@@ -52,7 +52,8 @@ public record AssetRequest(
         @Size(max = 30, message = "Unit is too long") String unit,
         @Size(max = 80, message = "City is too long") String city,
         @Pattern(regexp = "^$|^[A-Za-z]{2}$", message = "State should be two letters, like TX") String state,
-        @Pattern(regexp = "^$|^\\d{5}(-\\d{4})?$", message = "Zip code should be 5 digits") String zip) {
+        @Pattern(regexp = "^$|^\\d{5}(-\\d{4})?$", message = "Zip code should be 5 digits") String zip,
+        HomeType homeType) {
 
     public static final int MAX_NAME = 80;
     public static final int MAX_ADDRESS = 200;
