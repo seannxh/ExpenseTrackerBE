@@ -24,7 +24,8 @@ public class BankController {
     public record ConnectRequest(
             @NotBlank(message = "Public token is required") @Size(max = 300) String publicToken,
             @NotBlank(message = "Bank is required") @Size(max = 100) String institutionId,
-            @NotBlank(message = "Bank name is required") @Size(max = 200) String institutionName) {
+            @NotBlank(message = "Bank name is required") @Size(max = 200) String institutionName,
+            Boolean investments) {
     }
 
     private final BankService bankService;
@@ -40,14 +41,16 @@ public class BankController {
 
     /** With {@code connectionId}, the token repairs that connection instead of adding a bank. */
     @PostMapping("/link-token")
-    public Map<String, String> linkToken(@RequestParam(required = false) Long connectionId, Authentication authentication) {
-        return Map.of("linkToken", bankService.linkToken(connectionId, authentication.getName()));
+    public Map<String, String> linkToken(@RequestParam(required = false) Long connectionId,
+                                         @RequestParam(defaultValue = "false") boolean investments,
+                                         Authentication authentication) {
+        return Map.of("linkToken", bankService.linkToken(connectionId, investments, authentication.getName()));
     }
 
     @PostMapping("/connect")
     public BankService.Status connect(@Valid @RequestBody ConnectRequest request, Authentication authentication) {
         return bankService.connect(request.publicToken(), request.institutionId(), request.institutionName(),
-                authentication.getName());
+                Boolean.TRUE.equals(request.investments()), authentication.getName());
     }
 
     @PostMapping("/sync")

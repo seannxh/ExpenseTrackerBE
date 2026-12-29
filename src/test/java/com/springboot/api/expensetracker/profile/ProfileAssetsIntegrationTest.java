@@ -33,6 +33,7 @@ class ProfileAssetsIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @MockBean HomeValuationClient valuations;
+    @MockBean com.springboot.api.expensetracker.bank.BankService banks;
 
     private record Person(String bearer, String username) {
     }
@@ -66,6 +67,7 @@ class ProfileAssetsIntegrationTest {
         h.put("loanBalance", "250000.00");
         h.put("interestRate", "6.125");
         h.put("paymentsLeft", 312);
+        h.put("monthlyPayment", "1850.00");
         h.put("purchaseYear", 2024);
         return h;
     }
@@ -147,6 +149,31 @@ class ProfileAssetsIntegrationTest {
         assertEquals("SELF", own.get("followStatus").asText());
         assertEquals(2, own.get("assets").size());
         assertTrue(own.get("privacy").get("netWorth").asBoolean());
+    }
+
+    @Test
+    void linkedAccountsComeInAsAssetsAndUpdateInPlace() throws Exception {
+        Person me = signUp("Linked Saver");
+        when(banks.balances(org.mockito.ArgumentMatchers.anyLong())).thenReturn(java.util.List.of(
+                new com.springboot.api.expensetracker.bank.BankService.AccountBalance("Fidelity",
+                        new com.springboot.api.expensetracker.bank.PlaidClient.Account("acc-roth", "Roth IRA", "1234", "investment", "roth", new BigDecimal("15250.10"))),
+                new com.springboot.api.expensetracker.bank.BankService.AccountBalance("Chase",
+                        new com.springboot.api.expensetracker.bank.PlaidClient.Account("acc-card", "Sapphire", "9876", "credit", "credit card", new BigDecimal("420.00"))),
+                new com.springboot.api.expensetracker.bank.BankService.AccountBalance("Chase",
+                        new com.springboot.api.expensetracker.bank.PlaidClient.Account("acc-home", "Mortgage", "5555", "loan", "mortgage", new BigDecimal("250000")))));
+
+        JsonNode first = read(send(post("/api/assets/sync"), me.bearer, null).andExpect(status().isOk()));
+        assertEquals(2, first.get("assets").size(), "the mortgage stays on the home's own page");
+        assertEquals("RETIREMENT", first.get("assets").get(0).get("type").asText());
+        assertEquals("PLAID", first.get("assets").get(0).get("source").asText());
+        assertEquals(0, new BigDecimal("14830.10").compareTo(first.get("netWorth").decimalValue()));
+
+        when(banks.balances(org.mockito.ArgumentMatchers.anyLong())).thenReturn(java.util.List.of(
+                new com.springboot.api.expensetracker.bank.BankService.AccountBalance("Fidelity",
+                        new com.springboot.api.expensetracker.bank.PlaidClient.Account("acc-roth", "Roth IRA", "1234", "investment", "roth", new BigDecimal("16000.00")))));
+        JsonNode second = read(send(post("/api/assets/sync"), me.bearer, null).andExpect(status().isOk()));
+        assertEquals(2, second.get("assets").size(), "an account already brought in is updated, not added again");
+        assertEquals(0, new BigDecimal("16000.00").compareTo(second.get("assets").get(0).get("value").decimalValue()));
     }
 
     @Test

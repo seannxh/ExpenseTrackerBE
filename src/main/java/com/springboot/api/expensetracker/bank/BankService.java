@@ -80,6 +80,10 @@ public class BankService {
     }
 
     public String linkToken(Long connectionId, String email) {
+        return linkToken(connectionId, false, email);
+    }
+
+    public String linkToken(Long connectionId, boolean investments, String email) {
         requireEnabled();
         UserModel user = requireUser(email);
         if (connectionId != null) {
@@ -89,13 +93,19 @@ public class BankService {
         if (connections.findByUserIdOrderById(user.getId()).size() >= MAX_CONNECTIONS) {
             throw ApiException.conflict("You can connect up to " + MAX_CONNECTIONS + " banks.");
         }
-        return call(() -> plaid.createLinkToken(user.getId(), null));
+        return call(() -> plaid.createLinkToken(user.getId(), null, investments));
     }
 
     public Status connect(String publicToken, String institutionId, String institutionName, String email) {
+        return connect(publicToken, institutionId, institutionName, false, email);
+    }
+
+    public Status connect(String publicToken, String institutionId, String institutionName, boolean investments,
+                          String email) {
         requireEnabled();
         UserModel user = requireUser(email);
-        List<BankConnection> mine = connections.findByUserIdOrderById(user.getId());
+        List<BankConnection> mine = connections.findByUserIdOrderById(user.getId()).stream()
+                .filter(c -> c.isInvestments() == investments).toList();
         PlaidClient.Exchange exchange = call(() -> plaid.exchange(publicToken));
         // Connecting the same bank twice would record every purchase twice, so give the second one straight back.
         if (mine.size() >= MAX_CONNECTIONS || mine.stream().anyMatch(c -> c.getInstitutionId().equals(institutionId))) {
@@ -108,6 +118,7 @@ public class BankService {
         c.setInstitutionId(institutionId);
         c.setInstitutionName(institutionName);
         c.setEncryptedAccessToken(cipher.encrypt(exchange.accessToken()));
+        c.setPurpose(investments ? "INVESTMENTS" : null);
         connections.save(c);
         return status(email);
     }
@@ -121,7 +132,7 @@ public class BankService {
         boolean preparing = false;
         for (BankConnection c : connections.findByUserIdOrderById(user.getId())) {
             boolean fresh = c.getLastSyncedAt() != null && c.getLastSyncedAt().isAfter(Instant.now().minus(FRESH));
-            if (!force && (fresh || c.isNeedsLogin())) {
+            if (c.isInvestments() || (!force && (fresh || c.isNeedsLogin()))) {
                 continue;
             }
             try {
@@ -145,6 +156,34 @@ public class BankService {
             }
         }
         return new SyncResult(added, removed, preparing, views(user));
+    }
+
+    /** An account's balance, with the name of the bank or brokerage it is at. */
+    public record AccountBalance(String institution, PlaidClient.Account account) {
+    }
+
+    /** Balances of every account across the user's logins. A login that fails is skipped, not fatal. */
+    public List<AccountBalance> balances(Long userId) {
+        if (!enabled()) {
+            return List.of();
+        }
+        List<AccountBalance> out = new ArrayList<>();
+        for (BankConnection c : connections.findByUserIdOrderById(userId)) {
+            if (c.isNeedsLogin()) {
+                continue;
+            }
+            try {
+                plaid.accounts(cipher.decrypt(c.getEncryptedAccessToken()))
+                        .forEach(a -> out.add(new AccountBalance(c.getInstitutionName(), a)));
+            } catch (PlaidException e) {
+                log.warn("Balance read connection={} failed: {}", c.getId(), e.getCode());
+                if ("ITEM_LOGIN_REQUIRED".equals(e.getCode())) {
+                    c.setNeedsLogin(true);
+                    connections.save(c);
+                }
+            }
+        }
+        return out;
     }
 
     /** Expenses already imported stay: they are the user's history. */

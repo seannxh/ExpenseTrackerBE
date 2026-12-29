@@ -14,17 +14,18 @@ import java.time.Instant;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record AssetResponse(Long id, AssetType type, String name, BigDecimal value, BigDecimal equity, boolean debt,
                             AssetSource source, Boolean showOnProfile, String address, BigDecimal loanBalance,
-                            BigDecimal interestRate, Integer paymentsLeft, Integer purchaseYear, Instant valuedAt) {
+                            BigDecimal interestRate, Integer paymentsLeft, BigDecimal monthlyPayment,
+                            Integer purchaseYear, Instant valuedAt) {
 
     public static AssetResponse ownerView(Asset a) {
         return new AssetResponse(a.getId(), a.getType(), a.getName(), a.getValue(), equityOf(a), a.getType().isDebt(),
                 a.getSource(), a.isShowOnProfile(), a.getAddress(), a.getLoanBalance(), a.getInterestRate(),
-                a.getPaymentsLeft(), a.getPurchaseYear(), a.getValuedAt());
+                a.getPaymentsLeft(), a.getMonthlyPayment(), a.getPurchaseYear(), a.getValuedAt());
     }
 
     public static AssetResponse publicView(Asset a) {
         return new AssetResponse(a.getId(), a.getType(), a.getName(), a.getValue(), equityOf(a), a.getType().isDebt(),
-                null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null);
     }
 
     /** What the asset adds to net worth: negative for a debt. */

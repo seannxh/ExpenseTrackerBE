@@ -1,5 +1,7 @@
 package com.springboot.api.expensetracker.profile;
 
+import com.springboot.api.expensetracker.bank.BankService;
+import com.springboot.api.expensetracker.bank.PlaidClient;
 import com.springboot.api.expensetracker.exception.ApiException;
 import com.springboot.api.expensetracker.model.Money;
 import com.springboot.api.expensetracker.model.UserModel;
@@ -12,7 +14,11 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 @Service
@@ -25,12 +31,19 @@ public class AssetService {
     private final AssetRepository assets;
     private final UserRepository users;
     private final HomeValuationClient valuations;
+    private final BankService banks;
     private final Clock clock;
 
-    public AssetService(AssetRepository assets, UserRepository users, HomeValuationClient valuations) {
+    /** Plaid investment subtypes that are retirement accounts; any other investment account is a brokerage. */
+    static final Set<String> RETIREMENT_SUBTYPES = Set.of("401k", "401a", "403b", "457b", "ira", "roth", "roth 401k",
+            "sep ira", "simple ira", "sarsep", "keogh", "pension", "retirement", "thrift savings plan", "profit sharing plan",
+            "non-taxable brokerage account");
+
+    public AssetService(AssetRepository assets, UserRepository users, HomeValuationClient valuations, BankService banks) {
         this.assets = assets;
         this.users = users;
         this.valuations = valuations;
+        this.banks = banks;
         this.clock = Clock.systemUTC();
     }
 
@@ -62,6 +75,56 @@ public class AssetService {
     @Transactional
     public void delete(Long id, String email) {
         assets.delete(requireOwn(id, email));
+    }
+
+    /**
+     * Brings in the balances of linked accounts (401k, Roth IRA, brokerage, savings, credit cards, loans) as assets,
+     * updating the ones already brought in. Mortgages are left out, because the home's own page holds its mortgage.
+     */
+    @Transactional
+    public NetWorthResponse syncLinked(String email) {
+        UserModel user = requireUser(email);
+        Map<String, Asset> linked = new HashMap<>();
+        assets.findByUserIdOrderByCreatedAtAscIdAsc(user.getId()).stream()
+                .filter(a -> a.getSource() == AssetSource.PLAID && a.getExternalId() != null)
+                .forEach(a -> linked.put(a.getExternalId(), a));
+        Instant now = Instant.now(clock);
+        for (BankService.AccountBalance b : banks.balances(user.getId())) {
+            PlaidClient.Account account = b.account();
+            AssetType type = typeOf(account);
+            if (type == null || account.current() == null) {
+                continue;
+            }
+            Asset asset = linked.get(account.id());
+            if (asset == null) {
+                asset = new Asset();
+                asset.setUserId(user.getId());
+                asset.setSource(AssetSource.PLAID);
+                asset.setExternalId(account.id());
+                asset.setCreatedAt(now);
+                asset.setType(type);
+                String name = b.institution() + " " + account.name()
+                        + (account.mask().isBlank() ? "" : " ••" + account.mask());
+                asset.setName(name.length() > AssetRequest.MAX_NAME ? name.substring(0, AssetRequest.MAX_NAME) : name);
+            }
+            asset.setValue(Money.of(account.current().abs()));
+            asset.setValuedAt(now);
+            asset.setUpdatedAt(now);
+            assets.save(asset);
+        }
+        return mine(email);
+    }
+
+    /** What a Plaid account counts as, or null for one we leave out. */
+    static AssetType typeOf(PlaidClient.Account account) {
+        String subtype = account.subtype().toLowerCase(Locale.ROOT);
+        return switch (account.type().toLowerCase(Locale.ROOT)) {
+            case "investment", "brokerage" -> RETIREMENT_SUBTYPES.contains(subtype) ? AssetType.RETIREMENT : AssetType.INVESTMENT;
+            case "depository" -> AssetType.CASH;
+            case "credit" -> AssetType.CREDIT_CARD;
+            case "loan" -> subtype.equals("mortgage") || subtype.equals("home equity") ? null : AssetType.LOAN;
+            default -> null;
+        };
     }
 
     /** Asks the valuation provider what the home is worth now, and saves that as its value. */
@@ -126,6 +189,7 @@ public class AssetService {
         asset.setLoanBalance(loan ? Money.of(r.loanBalance()) : null);
         asset.setInterestRate(loan || r.type().isDebt() ? r.interestRate() : null);
         asset.setPaymentsLeft(loan || r.type().isDebt() ? r.paymentsLeft() : null);
+        asset.setMonthlyPayment(loan || r.type().isDebt() ? Money.of(r.monthlyPayment()) : null);
         asset.setPurchaseYear(r.purchaseYear());
         asset.setUpdatedAt(Instant.now(clock));
     }

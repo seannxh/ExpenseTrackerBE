@@ -38,6 +38,12 @@ public class AssetController {
         assets.delete(id, auth.getName());
     }
 
+    /** Pulls in balances from linked banks, 401k, Roth IRA and brokerage accounts. */
+    @PostMapping("/sync")
+    public NetWorthResponse syncLinked(Authentication auth) {
+        return assets.syncLinked(auth.getName());
+    }
+
     /** "Re-evaluate my house": a fresh estimate of the home's value from its address. */
     @PostMapping("/{id}/revalue")
     public RevalueResponse revalue(@PathVariable Long id, Authentication auth) {
