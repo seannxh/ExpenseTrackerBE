@@ -32,6 +32,7 @@ class ProfileAssetsIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @MockBean HomeValuationClient valuations;
+    @MockBean CryptoPriceService prices;
     @MockBean com.springboot.api.expensetracker.bank.BankService banks;
 
     private record Person(String bearer, String username) {
@@ -228,6 +229,30 @@ class ProfileAssetsIntegrationTest {
 
         var text = new org.springframework.mock.web.MockMultipartFile("image", "x.png", "image/png", "not a picture at all".getBytes());
         mvc.perform(multipart("/api/profile/photo/cover").file(text).header("Authorization", me.bearer)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void cryptoIsWorthTheAmountTimesTheLivePrice() throws Exception {
+        Person me = signUp("Coin Holder");
+        when(prices.usd(org.mockito.ArgumentMatchers.anyCollection())).thenReturn(Map.of("ethereum", new BigDecimal("3000")));
+        Map<String, Object> eth = new HashMap<>();
+        eth.put("type", "CRYPTO");
+        eth.put("name", "Ethereum");
+        eth.put("value", "0");
+        eth.put("coinId", "ethereum");
+        eth.put("coinSymbol", "eth");
+        eth.put("quantity", "0.5");
+        eth.put("costBasis", "1200");
+        JsonNode made = read(send(post("/api/assets"), me.bearer, eth).andExpect(status().isCreated()));
+        assertEquals(0, new BigDecimal("1500.00").compareTo(made.get("value").decimalValue()));
+        assertEquals("ETH", made.get("coinSymbol").asText());
+
+        when(prices.usd(org.mockito.ArgumentMatchers.anyCollection())).thenReturn(Map.of("ethereum", new BigDecimal("4000")));
+        JsonNode worth = read(send(get("/api/assets"), me.bearer, null));
+        assertEquals(0, new BigDecimal("2000.00").compareTo(worth.get("netWorth").decimalValue()), "net worth follows the price");
+
+        eth.remove("quantity");
+        send(post("/api/assets"), me.bearer, eth).andExpect(status().isBadRequest());
     }
 
     @Test

@@ -8,6 +8,8 @@ public enum AssetType {
     VEHICLE,
     HOME,
     OTHER,
+    /** A coin someone holds; its value is the amount times the live price. */
+    CRYPTO,
     CREDIT_CARD,
     LOAN;
 

@@ -35,6 +35,7 @@ public class AssetService {
     private final HomeValuationClient valuations;
     private final BankService banks;
     private final CarPhotoClient photos;
+    private final CryptoPriceService prices;
     private final Clock clock;
 
     /** Plaid investment subtypes that are retirement accounts; any other investment account is a brokerage. */
@@ -43,8 +44,9 @@ public class AssetService {
             "non-taxable brokerage account");
 
     public AssetService(AssetRepository assets, UserRepository users, HomeValuationClient valuations, BankService banks,
-                        CarPhotoClient photos) {
+                        CarPhotoClient photos, CryptoPriceService prices) {
         this.photos = photos;
+        this.prices = prices;
         this.assets = assets;
         this.users = users;
         this.valuations = valuations;
@@ -52,9 +54,33 @@ public class AssetService {
         this.clock = Clock.systemUTC();
     }
 
+    @Transactional
     public NetWorthResponse mine(String email) {
-        return summarize(assets.findByUserIdOrderByCreatedAtAscIdAsc(requireUser(email).getId()),
+        return summarize(refreshCrypto(assets.findByUserIdOrderByCreatedAtAscIdAsc(requireUser(email).getId())),
                 AssetResponse::ownerView);
+    }
+
+    /** Re-prices crypto holdings at the latest (cached) prices. A coin with no price keeps its last value. */
+    public List<Asset> refreshCrypto(List<Asset> list) {
+        List<String> coins = list.stream().filter(a -> a.getType() == AssetType.CRYPTO && a.getCoinId() != null)
+                .map(Asset::getCoinId).distinct().toList();
+        if (coins.isEmpty()) {
+            return list;
+        }
+        Map<String, BigDecimal> usd = prices.usd(coins);
+        Instant now = Instant.now(clock);
+        for (Asset a : list) {
+            BigDecimal price = a.getType() == AssetType.CRYPTO ? usd.get(a.getCoinId()) : null;
+            if (price != null && a.getQuantity() != null) {
+                BigDecimal value = Money.of(price.multiply(a.getQuantity()));
+                if (value.compareTo(a.getValue()) != 0) {
+                    a.setValue(value);
+                    a.setValuedAt(now);
+                    assets.save(a);
+                }
+            }
+        }
+        return list;
     }
 
     @Transactional
@@ -228,6 +254,21 @@ public class AssetService {
         asset.setLoanTermYears(loan || r.type().isDebt() ? r.loanTermYears() : null);
         asset.setLoanOriginal(loan || r.type().isDebt() ? Money.of(r.loanOriginal()) : null);
         asset.setLoanStart(loan || r.type().isDebt() ? r.loanStart() : null);
+        boolean crypto = r.type() == AssetType.CRYPTO;
+        if (crypto && (r.coinId() == null || r.coinId().isBlank() || r.quantity() == null)) {
+            throw ApiException.badRequest("Pick a coin and enter how much you hold");
+        }
+        asset.setCoinId(crypto ? r.coinId() : null);
+        asset.setCoinSymbol(crypto && r.coinSymbol() != null ? r.coinSymbol().trim().toUpperCase(Locale.ROOT) : null);
+        asset.setQuantity(crypto ? r.quantity().stripTrailingZeros() : null);
+        asset.setCostBasis(crypto ? Money.of(r.costBasis()) : null);
+        if (crypto) {
+            BigDecimal price = prices.usd(List.of(r.coinId())).get(r.coinId());
+            if (price != null) {
+                asset.setValue(Money.of(price.multiply(asset.getQuantity())));
+                asset.setValuedAt(Instant.now(clock));
+            }
+        }
         asset.setColor(r.type() == AssetType.VEHICLE && r.color() != null && !r.color().isBlank() ? r.color().trim() : null);
         asset.setUpdatedAt(Instant.now(clock));
     }

@@ -38,7 +38,14 @@ public record AssetRequest(
         @DecimalMin(value = "0", message = "Amount borrowed can't be negative")
         @DecimalMax(value = "9999999999.99", message = "Amount borrowed is too large")
         @Digits(integer = 10, fraction = 2, message = "Amount borrowed can have at most 2 decimal places") BigDecimal loanOriginal,
-        @PastOrPresent(message = "The loan's start can't be in the future") java.time.LocalDate loanStart) {
+        @PastOrPresent(message = "The loan's start can't be in the future") java.time.LocalDate loanStart,
+        @Size(max = 60, message = "Coin is too long") @Pattern(regexp = "^$|^[a-z0-9-]+$", message = "Pick a coin from the list") String coinId,
+        @Size(max = 20, message = "Symbol is too long") String coinSymbol,
+        @DecimalMin(value = "0", message = "Amount can't be negative")
+        @Digits(integer = 18, fraction = 10, message = "Amount can have at most 10 decimal places") BigDecimal quantity,
+        @DecimalMin(value = "0", message = "What you paid can't be negative")
+        @DecimalMax(value = "9999999999.99", message = "What you paid is too large")
+        @Digits(integer = 10, fraction = 2, message = "What you paid can have at most 2 decimal places") BigDecimal costBasis) {
 
     public static final int MAX_NAME = 80;
     public static final int MAX_ADDRESS = 200;
