@@ -33,7 +33,7 @@ class FlywayMigrationTest {
         List<Map<String, Object>> history = jdbc.queryForList(
                 "SELECT \"version\", \"success\" FROM \"flyway_schema_history\" WHERE \"version\" IS NOT NULL "
                         + "ORDER BY \"installed_rank\"");
-        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"), history.stream().map(r -> String.valueOf(r.get("version"))).toList());
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14"), history.stream().map(r -> String.valueOf(r.get("version"))).toList());
         assertTrue(history.stream().allMatch(r -> Boolean.TRUE.equals(r.get("success"))));
         assertEquals(0, flyway.info().pending().length);
     }

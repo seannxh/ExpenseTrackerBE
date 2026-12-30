@@ -38,13 +38,14 @@ public class BankService {
 
     private static final Logger log = LoggerFactory.getLogger(BankService.class);
     private static final Duration FRESH = Duration.ofMinutes(15);
+    private static final Duration BALANCES_FRESH = Duration.ofMinutes(5);
     private static final int MAX_CONNECTIONS = 5;
     private static final int MAX_RESTARTS = 3;
     private static final int MAX_PAGES = 100;
     /** A receipt scanned on the day can settle a few days later. */
     private static final int MATCH_DAYS = 4;
 
-    public record ConnectionView(Long id, String name, boolean needsLogin, Instant lastSyncedAt) {
+    public record ConnectionView(Long id, String name, boolean needsLogin, Instant lastSyncedAt, Instant balancesAt) {
     }
 
     public record Status(boolean enabled, List<ConnectionView> connections) {
@@ -150,8 +151,7 @@ public class BankService {
                 // One bank failing must not hide purchases from the others.
                 log.warn("Bank sync connection={} failed: {}", c.getId(), e.getCode());
                 if ("ITEM_LOGIN_REQUIRED".equals(e.getCode())) {
-                    c.setNeedsLogin(true);
-                    connections.save(c);
+                    connections.askForLogin(c.getId());
                 }
             }
         }
@@ -162,24 +162,30 @@ public class BankService {
     public record AccountBalance(String institution, PlaidClient.Account account) {
     }
 
-    /** Balances of every account across the user's logins. A login that fails is skipped, not fatal. */
-    public List<AccountBalance> balances(Long userId) {
+    /**
+     * Balances of every account across the user's logins. A login that fails is skipped, not fatal. One that needs the
+     * user to sign in again is still tried, so it picks up by itself once they have.
+     *
+     * @param force also read logins whose balances were read in the last few minutes
+     */
+    public List<AccountBalance> balances(Long userId, boolean force) {
         if (!enabled()) {
             return List.of();
         }
         List<AccountBalance> out = new ArrayList<>();
         for (BankConnection c : connections.findByUserIdOrderById(userId)) {
-            if (c.isNeedsLogin()) {
+            boolean fresh = c.getBalancesAt() != null && c.getBalancesAt().isAfter(Instant.now().minus(BALANCES_FRESH));
+            if (fresh && !force) {
                 continue;
             }
             try {
                 plaid.accounts(cipher.decrypt(c.getEncryptedAccessToken()))
                         .forEach(a -> out.add(new AccountBalance(c.getInstitutionName(), a)));
+                connections.balancesRead(c.getId(), Instant.now());
             } catch (PlaidException e) {
                 log.warn("Balance read connection={} failed: {}", c.getId(), e.getCode());
                 if ("ITEM_LOGIN_REQUIRED".equals(e.getCode())) {
-                    c.setNeedsLogin(true);
-                    connections.save(c);
+                    connections.askForLogin(c.getId());
                 }
             }
         }
@@ -359,7 +365,8 @@ public class BankService {
 
     private List<ConnectionView> views(UserModel user) {
         return connections.findByUserIdOrderById(user.getId()).stream()
-                .map(c -> new ConnectionView(c.getId(), c.getInstitutionName(), c.isNeedsLogin(), c.getLastSyncedAt())).toList();
+                .map(c -> new ConnectionView(c.getId(), c.getInstitutionName(), c.isNeedsLogin(), c.getLastSyncedAt(),
+                        c.getBalancesAt())).toList();
     }
 
     private void removeQuietly(String accessToken) {

@@ -235,7 +235,7 @@ class ProfileAssetsIntegrationTest {
     @Test
     void linkedAccountsComeInAsAssetsAndUpdateInPlace() throws Exception {
         Person me = signUp("Linked Saver");
-        when(banks.balances(org.mockito.ArgumentMatchers.anyLong())).thenReturn(java.util.List.of(
+        when(banks.balances(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyBoolean())).thenReturn(java.util.List.of(
                 new com.springboot.api.expensetracker.bank.BankService.AccountBalance("Fidelity",
                         new com.springboot.api.expensetracker.bank.PlaidClient.Account("acc-roth", "Roth IRA", "1234", "investment", "roth", new BigDecimal("15250.10"))),
                 new com.springboot.api.expensetracker.bank.BankService.AccountBalance("Chase",
@@ -249,12 +249,31 @@ class ProfileAssetsIntegrationTest {
         assertEquals("PLAID", first.get("assets").get(0).get("source").asText());
         assertEquals(0, new BigDecimal("14830.10").compareTo(first.get("netWorth").decimalValue()));
 
-        when(banks.balances(org.mockito.ArgumentMatchers.anyLong())).thenReturn(java.util.List.of(
+        when(banks.balances(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyBoolean())).thenReturn(java.util.List.of(
                 new com.springboot.api.expensetracker.bank.BankService.AccountBalance("Fidelity",
                         new com.springboot.api.expensetracker.bank.PlaidClient.Account("acc-roth", "Roth IRA", "1234", "investment", "roth", new BigDecimal("16000.00")))));
         JsonNode second = read(send(post("/api/assets/sync"), me.bearer, null).andExpect(status().isOk()));
         assertEquals(2, second.get("assets").size(), "an account already brought in is updated, not added again");
         assertEquals(0, new BigDecimal("16000.00").compareTo(second.get("assets").get(0).get("value").decimalValue()));
+
+        // Opening the app updates what's here, but doesn't bring back an account the user deleted.
+        send(delete("/api/assets/" + second.get("assets").get(1).get("id").asLong()), me.bearer, null).andExpect(status().isNoContent());
+        when(banks.balances(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.eq(false))).thenReturn(java.util.List.of(
+                new com.springboot.api.expensetracker.bank.BankService.AccountBalance("Fidelity",
+                        new com.springboot.api.expensetracker.bank.PlaidClient.Account("acc-roth", "Roth IRA", "1234", "investment", "roth", new BigDecimal("16500.00"))),
+                new com.springboot.api.expensetracker.bank.BankService.AccountBalance("Chase",
+                        new com.springboot.api.expensetracker.bank.PlaidClient.Account("acc-card", "Sapphire", "9876", "credit", "credit card", new BigDecimal("420.00")))));
+        JsonNode opened = read(send(post("/api/assets/sync?force=false"), me.bearer, null).andExpect(status().isOk()));
+        assertEquals(1, opened.get("assets").size());
+        assertEquals(0, new BigDecimal("16500.00").compareTo(opened.get("netWorth").decimalValue()));
+
+        // Someone else's sync and net worth never hold it.
+        Person other = signUp("Curious Friend");
+        assertEquals(0, read(send(get("/api/assets"), other.bearer, null)).get("assets").size());
+        JsonNode seen = read(send(get("/api/people/" + me.username + "/showcase"), other.bearer, null));
+        assertFalse(seen.get("visible").asBoolean());
+        assertNull(seen.get("assets"));
+        assertNull(seen.get("netWorth"));
     }
 
     @Test

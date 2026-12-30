@@ -1,7 +1,9 @@
 package com.springboot.api.expensetracker;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.springboot.api.expensetracker.bank.BankConnection;
 import com.springboot.api.expensetracker.bank.BankConnectionRepository;
+import com.springboot.api.expensetracker.bank.BankService;
 import com.springboot.api.expensetracker.bank.PlaidClient;
 import com.springboot.api.expensetracker.bank.PlaidClient.Page;
 import com.springboot.api.expensetracker.bank.PlaidClient.Transaction;
@@ -20,11 +22,14 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -40,6 +45,7 @@ class BankImportIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired BankConnectionRepository connections;
+    @Autowired BankService bankService;
     @MockBean PlaidClient plaid;
     private String bearer;
     private String access;
@@ -190,6 +196,25 @@ class BankImportIntegrationTest {
 
         when(plaid.sync(access, "c2")).thenThrow(new PlaidException("ITEM_LOGIN_REQUIRED"));
         sync().andExpect(jsonPath("$.connections[0].needsLogin").value(true));
+    }
+
+    @Test
+    void balancesAreReadOnceInAFewMinutes_andRecoverAfterSigningInAgain() throws Exception {
+        connect("ins_1");
+        BankConnection c = connections.findAll().stream().max(Comparator.comparing(BankConnection::getId)).orElseThrow();
+        when(plaid.accounts(access)).thenThrow(new PlaidException("ITEM_LOGIN_REQUIRED"));
+        assertTrue(bankService.balances(c.getUserId(), false).isEmpty());
+        call(get("/api/bank")).andExpect(jsonPath("$.connections[0].needsLogin").value(true))
+                .andExpect(jsonPath("$.connections[0].balancesAt").isEmpty());
+
+        doReturn(List.of(new PlaidClient.Account("a", "Brokerage", "1", "investment", "brokerage", new BigDecimal("10")))).when(plaid).accounts(access);
+        assertEquals(1, bankService.balances(c.getUserId(), false).size(), "tried again without being asked");
+        call(get("/api/bank")).andExpect(jsonPath("$.connections[0].needsLogin").value(false))
+                .andExpect(jsonPath("$.connections[0].balancesAt").isNotEmpty());
+
+        assertTrue(bankService.balances(c.getUserId(), false).isEmpty(), "read moments ago");
+        assertEquals(1, bankService.balances(c.getUserId(), true).size(), "the Sync button always reads");
+        verify(plaid, times(3)).accounts(access);
     }
 
     @Test

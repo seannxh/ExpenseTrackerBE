@@ -103,8 +103,14 @@ public class PlaidClient {
 
     /** Every account in the login with its cached balance (/accounts/get, which costs nothing extra). */
     public List<Account> accounts(String accessToken) {
+        JsonNode r = post("/accounts/get", Map.of("access_token", accessToken));
+        // Cached balances can still come back after the bank stops sharing new ones. The item says so.
+        String problem = r.path("item").path("error").path("error_code").asText("");
+        if ("ITEM_LOGIN_REQUIRED".equals(problem)) {
+            throw new PlaidException(problem);
+        }
         List<Account> out = new ArrayList<>();
-        for (JsonNode a : post("/accounts/get", Map.of("access_token", accessToken)).path("accounts")) {
+        for (JsonNode a : r.path("accounts")) {
             JsonNode current = a.path("balances").path("current");
             out.add(new Account(a.path("account_id").asText(), a.path("name").asText(""), a.path("mask").asText(""),
                     a.path("type").asText(""), a.path("subtype").asText(""),
