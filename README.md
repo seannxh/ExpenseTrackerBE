@@ -160,9 +160,13 @@ Optional:
 | `MAX_FAILED_LOGINS` / `LOCKOUT_MINUTES` / `RESET_TOKEN_MINUTES` | `5` / `15` / `30` | Auth hardening |
 | `RATE_LIMIT_AUTH_PER_MINUTE` / `RATE_LIMIT_RESET_PER_MINUTE` / `RATE_LIMIT_CHAT_PER_MINUTE` | `10` / `5` / `20` | Login and reset count per client IP, chat counts per user |
 | `TRUSTED_PUBLIC_PROXIES` | `0` | How many public proxies (such as a CDN) add themselves to `X-Forwarded-For` in front of the host. Too low means clients share a limit; too high would let them spoof their address |
-| `APP_MAIL_PROVIDER` | `log` | `log` only logs that a mail would be sent; `smtp` sends for real |
+| `APP_MAIL_PROVIDER` | `log` | `log` only logs that a mail would be sent; `brevo` and `smtp` send for real |
+| `BREVO_API_KEY` | | Needed when `APP_MAIL_PROVIDER=brevo` |
 | `APP_MAIL_LOG_BODY` | `false` | Local dev only: also log the email body (contains the reset link) |
-| `APP_MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | | SMTP settings when `APP_MAIL_PROVIDER=smtp` |
+| `APP_MAIL_FROM` | | The address emails come from (a verified sender in Brevo) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | | SMTP settings when `APP_MAIL_PROVIDER=smtp` |
+| `RESET_EMAILS_PER_HOUR` | `3` | Reset emails one account can be sent in an hour |
+| `APP_ALERTS_EMAILS_ENABLED` | `false` | Email people before a subscription renews |
 | `SWAGGER_ENABLED` | `true` | Set `false` to hide Swagger in production |
 
 New tables (`refresh_tokens`, `password_reset_tokens`, `budgets`, `bank_connections`) and user columns are created automatically by

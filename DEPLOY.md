@@ -59,8 +59,21 @@ In Google Cloud Console, add `https://<your-service>.onrender.com/login/oauth2/c
 **Authorized redirect URIs**.
 
 ## 5. Password-reset emails
-`APP_MAIL_PROVIDER=log` only writes the reset link to the server log. To send real email, set `APP_MAIL_PROVIDER=smtp`
-and the `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` and `APP_MAIL_FROM` variables.
+`APP_MAIL_PROVIDER=log` (the default) only notes in the server log that an email would have been sent. To send real email
+through [Brevo](https://www.brevo.com), set:
+
+| Variable | Value |
+|---|---|
+| `APP_MAIL_PROVIDER` | `brevo` |
+| `BREVO_API_KEY` | an API key from Brevo |
+| `APP_MAIL_FROM` | the sender address you verified in Brevo |
+
+Brevo learns which addresses your server calls from, and later may block new ones. If emails stop arriving, look for
+"Brevo refused the email" in the server log, and check **Settings > Security > Authorized IPs** in Brevo.
+
+`APP_MAIL_PROVIDER=smtp` with the `SMTP_*` variables also works, but not on Render's free plan, which blocks SMTP ports.
+
+Subscription reminder emails stay off until `APP_ALERTS_EMAILS_ENABLED=true`.
 
 ## Old AWS pipeline
 `.github/workflows/deploy.yml` still deploys to Elastic Beanstalk on every push to `main`. If you move to Render,

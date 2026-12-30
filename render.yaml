@@ -39,8 +39,13 @@ services:
       # Encrypts chat messages before they're saved. Never change it once set, or old messages can't be read.
       - key: MESSAGE_KEY
         generateValue: true
-      # Password-reset emails: "log" only prints them to the server log; use "smtp" plus the SMTP_* vars to send real mail
+      # Password-reset emails: "log" only notes them in the server log; "brevo" sends them with the two settings below
       - key: APP_MAIL_PROVIDER
         value: log
+      - key: BREVO_API_KEY
+        sync: false
+      # The sender address you verified in Brevo
+      - key: APP_MAIL_FROM
+        sync: false
       - key: SWAGGER_ENABLED
         value: "false"
