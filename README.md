@@ -59,7 +59,7 @@ supported categories (case-insensitive input is normalised, e.g. `food` becomes 
 | POST | `/expenses/import` | `{expenses: [...]}` (max 1000), e.g. bank-statement rows. Skips rows already recorded; returns `{added, skipped}` |
 | POST | `/receipts/scan` | multipart `image` (JPEG/PNG/WebP, max 6 MB) and optional `timezone`. Returns `{expense, needsReview}`; saves nothing and never stores the image. Needs `OPENAI_API_KEY` and a model that accepts images |
 | GET / PUT | `/budgets` | monthly limits `[{category, amount}]`; PUT one `{category, amount}`, 0 removes it |
-| GET | `/bank` | `{enabled, connections: [{id, name, needsLogin, lastSyncedAt}]}` |
+| GET | `/bank` | `{enabled, connections: [{id, name, needsLogin, lastSyncedAt, balancesAt}]}` |
 | POST | `/bank/link-token?connectionId` | `{linkToken}` for Plaid Link; `connectionId` repairs an existing connection |
 | POST | `/bank/connect` | `{publicToken, institutionId, institutionName}` |
 | POST | `/bank/sync?force` | Adds settled purchases. Returns `{added, removed, preparing, connections}` |

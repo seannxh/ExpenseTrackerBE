@@ -161,27 +161,42 @@ public class AssetService {
     }
 
     /**
-     * Brings in the balances of linked accounts (401k, Roth IRA, brokerage, savings, credit cards, loans) as assets,
-     * updating the ones already brought in. Mortgages are left out, because the home's own page holds its mortgage.
+     * Reads the balances of linked accounts (401k, Roth IRA, brokerage, savings, credit cards, loans) and returns the
+     * net worth. Free: it uses Plaid's own last known balances. A mortgage is skipped, since it belongs on the home.
+     *
+     * @param force read every login now and bring in accounts that aren't here yet, for the Sync button. Without it,
+     *              only accounts already here are updated, so one the user deleted doesn't come back by itself.
      */
-    @Transactional
-    public NetWorthResponse syncLinked(String email) {
-        UserModel user = requireUser(email);
+    public NetWorthResponse syncLinked(boolean force, String email) {
+        refreshLinked(requireUser(email).getId(), force);
+        return force ? withFreshCrypto(email) : mine(email);
+    }
+
+    /** The reading part of {@link #syncLinked}, without working out the net worth. */
+    public void refreshLinked(Long userId, boolean force) {
+        // Plaid first, because it can take seconds: an edit made meanwhile must not be saved over with an old copy.
+        List<BankService.AccountBalance> balances = banks.balances(userId, force);
+        if (balances.isEmpty()) {
+            return;
+        }
         Map<String, Asset> linked = new HashMap<>();
-        assets.findByUserIdOrderByCreatedAtAscIdAsc(user.getId()).stream()
+        assets.findByUserIdOrderByCreatedAtAscIdAsc(userId).stream()
                 .filter(a -> a.getSource() == AssetSource.PLAID && a.getExternalId() != null)
                 .forEach(a -> linked.put(a.getExternalId(), a));
         Instant now = Instant.now(clock);
-        for (BankService.AccountBalance b : banks.balances(user.getId())) {
+        for (BankService.AccountBalance b : balances) {
             PlaidClient.Account account = b.account();
             AssetType type = typeOf(account);
             if (type == null || account.current() == null) {
                 continue;
             }
             Asset asset = linked.get(account.id());
+            if (asset == null && !force) {
+                continue;
+            }
             if (asset == null) {
                 asset = new Asset();
-                asset.setUserId(user.getId());
+                asset.setUserId(userId);
                 asset.setSource(AssetSource.PLAID);
                 asset.setExternalId(account.id());
                 asset.setCreatedAt(now);
@@ -195,7 +210,6 @@ public class AssetService {
             asset.setUpdatedAt(now);
             assets.save(asset);
         }
-        return withFreshCrypto(email);
     }
 
     /** What a Plaid account counts as, or null for one we leave out. */

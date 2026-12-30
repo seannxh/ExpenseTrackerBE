@@ -49,4 +49,7 @@ public class BankConnection {
     private boolean needsLogin;
 
     private Instant lastSyncedAt;
+
+    /** When the balances of this login's accounts were last read. */
+    private Instant balancesAt;
 }

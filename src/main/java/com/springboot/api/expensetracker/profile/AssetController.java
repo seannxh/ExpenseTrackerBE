@@ -57,10 +57,13 @@ public class AssetController {
         return assets.withFreshCrypto(auth.getName());
     }
 
-    /** Pulls in balances from linked banks, 401k, Roth IRA and brokerage accounts. */
+    /**
+     * Pulls in balances from linked banks, 401k, Roth IRA and brokerage accounts. The app sends {@code force=false}
+     * when it opens: logins read in the last few minutes are skipped, and no new accounts are added.
+     */
     @PostMapping("/sync")
-    public NetWorthResponse syncLinked(Authentication auth) {
-        return assets.syncLinked(auth.getName());
+    public NetWorthResponse syncLinked(@RequestParam(defaultValue = "true") boolean force, Authentication auth) {
+        return assets.syncLinked(force, auth.getName());
     }
 
     /** Upload your own photo of a home or car (JPEG, PNG or WebP, up to 1.5 MB). */
