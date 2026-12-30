@@ -369,6 +369,24 @@ class ApiIntegrationTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    // ---------- light or dark mode ----------
+
+    @Test
+    void themeStaysEmptyUntilChosenThenFollowsTheAccount() throws Exception {
+        Session a = signup(uniqueEmail());
+        Session b = signup(uniqueEmail());
+        mvc.perform(get("/api/auth/me").header("Authorization", bearer(a)))
+                .andExpect(jsonPath("$.theme").value(org.hamcrest.Matchers.nullValue()));
+
+        assertEquals(200, putUpdate(a, "{\"theme\":\"dark\"}").getResponse().getStatus());
+        assertEquals(200, putUpdate(a, "{\"name\":\"New Name\"}").getResponse().getStatus()); // leaves it alone
+        assertEquals(400, putUpdate(a, "{\"theme\":\"purple\"}").getResponse().getStatus());
+        mvc.perform(get("/api/auth/me").header("Authorization", bearer(a)))
+                .andExpect(jsonPath("$.theme").value("dark"));
+        mvc.perform(get("/api/auth/me").header("Authorization", bearer(b)))
+                .andExpect(jsonPath("$.theme").value(org.hamcrest.Matchers.nullValue()));
+    }
+
     // ---------- monthly take-home ----------
 
     MvcResult putUpdate(Session s, String jsonBody) throws Exception {

@@ -7,6 +7,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 
@@ -34,6 +35,10 @@ public class UpdateUserRequest {
 
     // Optional. Absent leaves it as it is.
     private Boolean subscriptionAlerts;
+
+    // Optional. Absent leaves it as it is.
+    @Pattern(regexp = "light|dark", message = "Theme must be light or dark")
+    private String theme;
 
     // Jackson only calls this when the key is present, so explicit null can be told apart from absent.
     public void setMonthlyTakeHome(BigDecimal value) {
