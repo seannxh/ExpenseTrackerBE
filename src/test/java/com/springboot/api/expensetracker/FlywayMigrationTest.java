@@ -68,7 +68,7 @@ class FlywayMigrationTest {
 
         List<String> steps = existing.queryForList("SELECT \"version\" || ' ' || \"type\" FROM \"flyway_schema_history\" "
                 + "WHERE \"version\" IS NOT NULL ORDER BY \"installed_rank\"", String.class);
-        assertEquals(List.of("1 BASELINE", "2 SQL", "3 SQL", "4 SQL", "5 SQL", "6 SQL", "7 SQL", "8 SQL", "9 SQL", "10 SQL", "11 SQL", "12 SQL", "13 SQL"), steps, "V1 is only recorded as the baseline; the rest run");
+        assertEquals(List.of("1 BASELINE", "2 SQL", "3 SQL", "4 SQL", "5 SQL", "6 SQL", "7 SQL", "8 SQL", "9 SQL", "10 SQL", "11 SQL", "12 SQL", "13 SQL", "14 SQL"), steps, "V1 is only recorded as the baseline; the rest run");
         assertEquals("sent before encryption",
                 existing.queryForObject("SELECT body FROM direct_messages WHERE id = 1", String.class));
         assertEquals(0, existing.queryForObject(
