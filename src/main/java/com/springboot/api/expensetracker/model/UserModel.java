@@ -58,6 +58,10 @@ public class UserModel {
     /** Emails a few days before a subscription renews. Null (never changed) means on. */
     private Boolean subscriptionAlerts;
 
+    /** "light" or "dark". Null means they never chose, so each device follows its own setting. */
+    @Column(length = 8)
+    private String theme;
+
     // What mutual followers can see on this person's profile. Null (never changed) means the default:
     // photos, posts and comments shown; net worth and spending hidden.
     private Boolean sharePhotos;

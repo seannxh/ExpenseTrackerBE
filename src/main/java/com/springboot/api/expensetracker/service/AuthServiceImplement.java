@@ -189,6 +189,10 @@ public UserProfile me(String email) {
             user.setSubscriptionAlerts(request.getSubscriptionAlerts());
         }
 
+        if (request.getTheme() != null) {
+            user.setTheme(request.getTheme());
+        }
+
         if (request.getPassword() != null && !request.getPassword().isBlank()) {
             if (request.getCurrentPassword() == null || request.getCurrentPassword().isBlank()) {
                 throw ApiException.badRequest(
