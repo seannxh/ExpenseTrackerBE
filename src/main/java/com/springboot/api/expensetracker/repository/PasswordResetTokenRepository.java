@@ -12,6 +12,14 @@ import java.util.Optional;
 public interface PasswordResetTokenRepository extends JpaRepository<PasswordResetToken, Long> {
     Optional<PasswordResetToken> findByTokenHash(String tokenHash);
 
+    long countByUserIdAndCreatedAtAfter(Long userId, Instant since);
+
+    /** Marks a token used if it still works. Returns 1 when it did, 0 when it was used, expired or never existed. */
+    @Transactional
+    @Modifying
+    @Query("update PasswordResetToken t set t.used = true where t.tokenHash = :hash and t.used = false and t.expiresAt > :now")
+    int use(String hash, Instant now);
+
     @Transactional
     @Modifying
     @Query("update PasswordResetToken t set t.used = true where t.userId = :userId and t.used = false")

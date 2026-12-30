@@ -4,9 +4,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
-/** Turns on the daily reminder job. APP_ALERTS_ENABLED=false switches it off, for example on a second server. */
+/** Turns on the daily jobs. APP_SCHEDULING_ENABLED=false switches them off, for example on a second server. */
 @Configuration
 @EnableScheduling
-@ConditionalOnProperty(name = "app.alerts.enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(name = "app.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 class SchedulingConfig {
 }

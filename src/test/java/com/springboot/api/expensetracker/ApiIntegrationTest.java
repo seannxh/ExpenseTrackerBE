@@ -2,6 +2,7 @@ package com.springboot.api.expensetracker;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.springboot.api.expensetracker.mail.BrandedEmail;
 import com.springboot.api.expensetracker.mail.EmailSender;
 import com.springboot.api.expensetracker.model.UserModel;
 import com.springboot.api.expensetracker.repository.UserRepository;
@@ -25,6 +26,7 @@ import java.util.regex.Pattern;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -324,10 +326,10 @@ class ApiIntegrationTest {
         mvc.perform(jsonPost("/api/auth/forgot-password", java.util.Map.of("email", email.toUpperCase())))
                 .andExpect(status().isOk());
 
-        ArgumentCaptor<String> bodyCaptor = ArgumentCaptor.forClass(String.class);
-        verify(emailSender).send(eq(email), anyString(), bodyCaptor.capture());
+        ArgumentCaptor<BrandedEmail.Rendered> mail = ArgumentCaptor.forClass(BrandedEmail.Rendered.class);
+        verify(emailSender, timeout(5000)).send(eq(email), anyString(), mail.capture()); // sent in the background
         Matcher m = Pattern.compile("https://app\\.example\\.com/reset-password\\?token=([\\w-]+)")
-                .matcher(bodyCaptor.getValue());
+                .matcher(mail.getValue().text());
         assertTrue(m.find(), "email must contain the frontend reset link");
         String token = m.group(1);
 

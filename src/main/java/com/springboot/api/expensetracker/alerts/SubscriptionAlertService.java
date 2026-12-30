@@ -48,11 +48,13 @@ public class SubscriptionAlertService {
     private final Clock clock;
     private final ZoneId zone;
     private final String appUrl;
+    private final boolean emailsOn;
 
     public SubscriptionAlertService(UserRepository users, ExpenseRepository expenses, SubscriptionAlertRepository sent,
                                     EmailSender mailer,
                                     @Value("${app.alerts.zone:America/Chicago}") String zone,
-                                    @Value("${app.frontend.url}") String appUrl) {
+                                    @Value("${app.frontend.url}") String appUrl,
+                                    @Value("${app.alerts.emails-enabled:false}") boolean emailsOn) {
         this.users = users;
         this.expenses = expenses;
         this.sent = sent;
@@ -60,6 +62,7 @@ public class SubscriptionAlertService {
         this.clock = Clock.systemUTC();
         this.zone = ZoneId.of(zone);
         this.appUrl = appUrl;
+        this.emailsOn = emailsOn;
     }
 
     /** What the user can expect in the next month, for the app to show. */
@@ -72,6 +75,9 @@ public class SubscriptionAlertService {
 
     @Scheduled(cron = "${app.alerts.cron:0 0 9 * * *}", zone = "${app.alerts.zone:America/Chicago}")
     public void sendDaily() {
+        if (!emailsOn) {
+            return;
+        }
         int emails = sendDueAlerts(today());
         log.info("subscription alerts sent={}", emails);
     }

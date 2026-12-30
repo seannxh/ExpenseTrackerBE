@@ -249,7 +249,7 @@ public UserProfile me(String email) {
             user.setCreatedAt(Instant.now());
         } else if (!user.hasVerifiedEmail() && user.getPassword() != null) {
             // Signup never proved who owned this address, but Google just did. Whoever set the password may be
-            // someone else, so it and every session they hold stop working. The owner can set a new one by email.
+            // someone else, so it and every session they hold stop working. The owner signs in with Google from now on.
             user.setPassword(null);
             user.setIsOauthUser(true);
             sessions.endAllFor(user.getId());
