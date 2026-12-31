@@ -1,7 +1,8 @@
 package com.springboot.api.expensetracker.agent;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.agent.llm.ChatCompletion;
 import com.springboot.api.expensetracker.agent.llm.ChatCompletionClient;
 import com.springboot.api.expensetracker.agent.llm.LlmException;
@@ -165,7 +166,7 @@ final class ChatQuiz {
             LocalDate start = date(a, "start_date", LocalDate.MIN);
             LocalDate end = date(a, "end_date", LocalDate.MAX);
             return notBeforeData(start).equals(notBeforeData(wanted.start())) && notAfterToday(end).equals(notAfterToday(wanted.end()));
-        } catch (IOException | RuntimeException e) {
+        } catch (RuntimeException e) {
             return false;
         }
     }
@@ -175,15 +176,15 @@ final class ChatQuiz {
             return true;
         }
         try {
-            String actual = json.readTree(c.argumentsJson()).path("category").asText("").trim();
+            String actual = json.readTree(c.argumentsJson()).path("category").asString("").trim();
             return actual.equalsIgnoreCase(wanted.category() == null ? "" : wanted.category());
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             return false;
         }
     }
 
     private static LocalDate date(JsonNode args, String field, LocalDate otherwise) {
-        String text = args.path(field).asText("").trim();
+        String text = args.path(field).asString("").trim();
         return text.isEmpty() || text.equals("null") ? otherwise : LocalDate.parse(text);
     }
 

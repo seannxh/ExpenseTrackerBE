@@ -1,8 +1,8 @@
 package com.springboot.api.expensetracker.agent.tools;
 
 import com.springboot.api.expensetracker.model.EntryKind;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.dto.CategoryTotal;
 import com.springboot.api.expensetracker.dto.ExpenseFilter;
 import com.springboot.api.expensetracker.dto.ExpenseResponse;
@@ -57,9 +57,9 @@ class ExpenseToolsTest {
 
     @Test
     void registry_turnsUnknownToolsAndBadJsonIntoErrors() throws Exception {
-        assertTrue(run("delete_everything", "{}").get("error").asText().contains("Unknown tool"));
-        assertTrue(run("get_expenses", "{not json").get("error").asText().contains("not valid JSON"));
-        assertTrue(run("get_expenses", "[1,2]").get("error").asText().contains("JSON object"));
+        assertTrue(run("delete_everything", "{}").get("error").asString().contains("Unknown tool"));
+        assertTrue(run("get_expenses", "{not json").get("error").asString().contains("not valid JSON"));
+        assertTrue(run("get_expenses", "[1,2]").get("error").asString().contains("JSON object"));
     }
 
     @Test
@@ -86,14 +86,14 @@ class ExpenseToolsTest {
         assertEquals(LocalDate.of(2026, 12, 31), filter.getValue().endDate());
         assertEquals(2, out.get("total_matching").asInt());
         assertEquals(1, out.get("returned").asInt());
-        assertEquals("Costco", out.get("expenses").get(0).get("title").asText());
+        assertEquals("Costco", out.get("expenses").get(0).get("title").asString());
     }
 
     @Test
     void getExpenses_rejectsBadDatesAndReversedRanges() throws Exception {
-        assertTrue(run("get_expenses", "{\"start_date\":\"12/01/2026\"}").get("error").asText().contains("YYYY-MM-DD"));
+        assertTrue(run("get_expenses", "{\"start_date\":\"12/01/2026\"}").get("error").asString().contains("YYYY-MM-DD"));
         assertTrue(run("get_expenses", "{\"start_date\":\"2026-12-31\",\"end_date\":\"2026-12-01\"}")
-                .get("error").asText().contains("on or before"));
+                .get("error").asString().contains("on or before"));
         verifyNoInteractions(expenseService);
     }
 
@@ -108,7 +108,7 @@ class ExpenseToolsTest {
         JsonNode out = run("get_spending_summary", "{}");
 
         assertEquals(115.1, out.get("total_spent").asDouble(), 0.001);
-        assertEquals("Groceries", out.get("by_category").get(0).get("category").asText());
+        assertEquals("Groceries", out.get("by_category").get(0).get("category").asString());
     }
 
     // ---------- draft_expense ----------
@@ -129,12 +129,12 @@ class ExpenseToolsTest {
 
     @Test
     void draftExpense_rejectsInvalidInput_withMessagesTheModelCanActOn() throws Exception {
-        assertTrue(run("draft_expense", "{\"title\":\"x\",\"amount\":0,\"category\":\"Food\"}").get("error").asText().contains("amount"));
-        assertTrue(run("draft_expense", "{\"title\":\"x\",\"amount\":\"12\",\"category\":\"Food\"}").get("error").asText().contains("number"));
-        assertTrue(run("draft_expense", "{\"title\":\"x\",\"amount\":5,\"category\":\"Lottery\"}").get("error").asText().contains("Invalid category"));
-        assertTrue(run("draft_expense", "{\"amount\":5,\"category\":\"Food\"}").get("error").asText().contains("title"));
+        assertTrue(run("draft_expense", "{\"title\":\"x\",\"amount\":0,\"category\":\"Food\"}").get("error").asString().contains("amount"));
+        assertTrue(run("draft_expense", "{\"title\":\"x\",\"amount\":\"12\",\"category\":\"Food\"}").get("error").asString().contains("number"));
+        assertTrue(run("draft_expense", "{\"title\":\"x\",\"amount\":5,\"category\":\"Lottery\"}").get("error").asString().contains("Invalid category"));
+        assertTrue(run("draft_expense", "{\"amount\":5,\"category\":\"Food\"}").get("error").asString().contains("title"));
         assertTrue(run("draft_expense", "{\"title\":\"x\",\"amount\":5,\"category\":\"Food\",\"date\":\"2027-03-01\"}")
-                .get("error").asText().contains("future"));
+                .get("error").asString().contains("future"));
         assertNull(registry.execute("draft_expense", "{\"title\":\"x\",\"amount\":0,\"category\":\"Food\"}", CONTEXT).draft());
     }
 }

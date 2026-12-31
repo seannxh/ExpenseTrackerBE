@@ -1,10 +1,10 @@
 package com.springboot.api.expensetracker.social;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
@@ -47,7 +47,7 @@ class SocialIntegrationTest {
         String r = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andReturn().getResponse().getCookie("session").getValue();
         String bearer = "Bearer " + r;
-        String username = read(send(get("/api/profile"), bearer, null).andExpect(status().isOk())).get("username").asText();
+        String username = read(send(get("/api/profile"), bearer, null).andExpect(status().isOk())).get("username").asString();
         return new Person(bearer, username, email);
     }
 
@@ -112,15 +112,15 @@ class SocialIntegrationTest {
         String wanted = fresh("cora_");
         JsonNode changed = read(send(put("/api/profile/username"), p.bearer, Map.of("username", "@" + wanted.toUpperCase()))
                 .andExpect(status().isOk()));
-        assertEquals(wanted, changed.get("username").asText(), "stored lowercase, @ dropped");
-        Instant next = Instant.parse(changed.get("canChangeUsernameAt").asText());
+        assertEquals(wanted, changed.get("username").asString(), "stored lowercase, @ dropped");
+        Instant next = Instant.parse(changed.get("canChangeUsernameAt").asString());
         assertTrue(next.isAfter(Instant.now().plus(Duration.ofDays(29))));
 
         // Same name again is fine; a different one waits.
         send(put("/api/profile/username"), p.bearer, Map.of("username", wanted)).andExpect(status().isOk());
         JsonNode tooSoon = read(send(put("/api/profile/username"), p.bearer, Map.of("username", fresh("cora_")))
                 .andExpect(status().isBadRequest()));
-        assertTrue(tooSoon.get("message").asText().startsWith("You can change your username again after"));
+        assertTrue(tooSoon.get("message").asString().startsWith("You can change your username again after"));
 
         // 31 days later it works again.
         UserProfile row = profiles.findByUsername(wanted).orElseThrow();
@@ -138,15 +138,15 @@ class SocialIntegrationTest {
 
         JsonNode taken = read(send(put("/api/profile/username"), other.bearer, Map.of("username", name.toUpperCase()))
                 .andExpect(status().isConflict()));
-        assertEquals("That username is already taken.", taken.get("message").asText());
+        assertEquals("That username is already taken.", taken.get("message").asString());
 
         JsonNode check = read(send(get("/api/profile/username-check?username=" + name), other.bearer, null));
         assertFalse(check.get("available").asBoolean());
-        assertEquals("That username is already taken.", check.get("message").asText());
+        assertEquals("That username is already taken.", check.get("message").asString());
         assertTrue(read(send(get("/api/profile/username-check?username=" + fresh("free_")), other.bearer, null))
                 .get("available").asBoolean());
         assertEquals("That username isn't available.",
-                read(send(get("/api/profile/username-check?username=admin"), other.bearer, null)).get("message").asText());
+                read(send(get("/api/profile/username-check?username=admin"), other.bearer, null)).get("message").asString());
         send(put("/api/profile/username"), other.bearer, Map.of("username", "no")).andExpect(status().isBadRequest());
         send(put("/api/profile/username"), other.bearer, Map.of("username", "bad name!")).andExpect(status().isBadRequest());
     }
@@ -157,7 +157,7 @@ class SocialIntegrationTest {
         Person reader = signUp("Rhea Reader");
         long id = dealBy(author, "Eggs on sale");
         JsonNode post = read(send(get("/api/deals/" + id), reader.bearer, null).andExpect(status().isOk()));
-        assertEquals(author.username, post.get("authorUsername").asText());
+        assertEquals(author.username, post.get("authorUsername").asString());
         assertFalse(post.toString().contains("Paula"), "the real name is not shown");
 
         JsonNode person = read(send(get("/api/people/" + author.username), reader.bearer, null));
@@ -178,14 +178,14 @@ class SocialIntegrationTest {
 
         JsonNode sent = read(send(post("/api/friends/requests"), ann.bearer, Map.of("username", "@" + ben.username))
                 .andExpect(status().isOk()));
-        assertEquals("REQUEST_SENT", sent.get("relationship").asText());
+        assertEquals("REQUEST_SENT", sent.get("relationship").asString());
         // Sending again changes nothing.
         send(post("/api/friends/requests"), ann.bearer, Map.of("username", ben.username)).andExpect(status().isOk());
         assertEquals(1, read(send(get("/api/friends/requests"), ann.bearer, null)).get("outgoing").size());
 
         JsonNode benInbox = read(send(get("/api/friends/requests"), ben.bearer, null));
         assertEquals(1, benInbox.get("incoming").size());
-        assertEquals(ann.username, benInbox.get("incoming").get(0).get("username").asText());
+        assertEquals(ann.username, benInbox.get("incoming").get(0).get("username").asString());
         long requestId = benInbox.get("incoming").get(0).get("requestId").asLong();
         assertEquals(1, read(send(get("/api/messages/unread"), ben.bearer, null)).get("friendRequests").asInt());
 
@@ -195,8 +195,8 @@ class SocialIntegrationTest {
 
         JsonNode accepted = read(send(post("/api/friends/requests/" + requestId + "/accept"), ben.bearer, null)
                 .andExpect(status().isOk()));
-        assertEquals("FRIENDS", accepted.get("relationship").asText());
-        assertEquals(ben.username, read(send(get("/api/friends"), ann.bearer, null)).get(0).get("username").asText());
+        assertEquals("FRIENDS", accepted.get("relationship").asString());
+        assertEquals(ben.username, read(send(get("/api/friends"), ann.bearer, null)).get(0).get("username").asString());
         assertEquals(0, read(send(get("/api/friends/requests"), ben.bearer, null)).get("incoming").size());
 
         // Cancel
@@ -209,7 +209,7 @@ class SocialIntegrationTest {
         send(post("/api/friends/requests"), cal.bearer, Map.of("username", ann.username)).andExpect(status().isOk());
         long fromCal = read(send(get("/api/friends/requests"), ann.bearer, null)).get("incoming").get(0).get("requestId").asLong();
         send(post("/api/friends/requests/" + fromCal + "/decline"), ann.bearer, null).andExpect(status().isOk());
-        assertEquals("NONE", read(send(get("/api/people/" + ann.username), cal.bearer, null)).get("relationship").asText());
+        assertEquals("NONE", read(send(get("/api/people/" + ann.username), cal.bearer, null)).get("relationship").asString());
 
         send(post("/api/friends/requests"), ann.bearer, Map.of("username", ann.username)).andExpect(status().isBadRequest());
         send(post("/api/friends/requests"), ann.bearer, Map.of("username", "nobody_" + "x9x9x9")).andExpect(status().isNotFound());
@@ -221,7 +221,7 @@ class SocialIntegrationTest {
         Person b = signUp("Bo Mutual");
         send(post("/api/friends/requests"), a.bearer, Map.of("username", b.username)).andExpect(status().isOk());
         JsonNode r = read(send(post("/api/friends/requests"), b.bearer, Map.of("username", a.username)));
-        assertEquals("FRIENDS", r.get("relationship").asText());
+        assertEquals("FRIENDS", r.get("relationship").asString());
         assertEquals(0, read(send(get("/api/friends/requests"), a.bearer, null)).get("outgoing").size());
     }
 
@@ -255,7 +255,7 @@ class SocialIntegrationTest {
         assertEquals(0, read(send(get("/api/friends"), pest.bearer, null)).size());
         assertEquals(0, read(send(get("/api/messages/unread"), me.bearer, null)).get("messages").asInt());
         assertEquals(0, read(send(get("/api/messages"), me.bearer, null)).size());
-        assertEquals("BLOCKED", read(send(get("/api/people/" + pest.username), me.bearer, null)).get("relationship").asText());
+        assertEquals("BLOCKED", read(send(get("/api/people/" + pest.username), me.bearer, null)).get("relationship").asString());
 
         // To the blocked person, the blocker doesn't exist.
         send(get("/api/people/" + me.username), pest.bearer, null).andExpect(status().isNotFound());
@@ -267,7 +267,7 @@ class SocialIntegrationTest {
 
         // Unblocking doesn't bring the friendship back.
         send(delete("/api/people/" + pest.username + "/block"), me.bearer, null).andExpect(status().isOk());
-        assertEquals("NONE", read(send(get("/api/people/" + pest.username), me.bearer, null)).get("relationship").asText());
+        assertEquals("NONE", read(send(get("/api/people/" + pest.username), me.bearer, null)).get("relationship").asString());
     }
 
     @Test
@@ -298,7 +298,7 @@ class SocialIntegrationTest {
         JsonNode chat = read(send(get("/api/messages/with/" + a.username), b.bearer, null).andExpect(status().isOk()));
         assertTrue(chat.get("canMessage").asBoolean());
         assertEquals(3, chat.get("messages").size());
-        assertEquals("are you going to H-E-B?", chat.get("messages").get(0).get("body").asText());
+        assertEquals("are you going to H-E-B?", chat.get("messages").get(0).get("body").asString());
         assertFalse(chat.get("messages").get(0).get("mine").asBoolean());
         assertTrue(chat.get("messages").get(1).get("mine").asBoolean());
 
@@ -307,8 +307,8 @@ class SocialIntegrationTest {
         assertEquals(third, newer.get("messages").get(0).get("id").asLong());
 
         JsonNode list = read(send(get("/api/messages"), b.bearer, null));
-        assertEquals(a.username, list.get(0).get("username").asText());
-        assertEquals("grab eggs", list.get(0).get("preview").asText());
+        assertEquals(a.username, list.get(0).get("username").asString());
+        assertEquals("grab eggs", list.get(0).get("preview").asString());
         // Replying counts as reading what came before, so only "grab eggs" is unread.
         assertEquals(1, list.get(0).get("unread").asInt());
         assertEquals(1, read(send(get("/api/messages/unread"), b.bearer, null)).get("messages").asInt());
@@ -337,13 +337,13 @@ class SocialIntegrationTest {
         JsonNode latest = read(send(get("/api/messages/with/" + a.username), b.bearer, null));
         assertEquals(MessageService.PAGE, latest.get("messages").size());
         assertTrue(latest.get("hasOlder").asBoolean());
-        assertEquals("msg 6", latest.get("messages").get(0).get("body").asText());
+        assertEquals("msg 6", latest.get("messages").get(0).get("body").asString());
         long oldestShown = latest.get("messages").get(0).get("id").asLong();
 
         JsonNode older = read(send(get("/api/messages/with/" + a.username + "?before=" + oldestShown), b.bearer, null));
         assertEquals(5, older.get("messages").size());
         assertFalse(older.get("hasOlder").asBoolean());
-        assertEquals("msg 1", older.get("messages").get(0).get("body").asText());
+        assertEquals("msg 1", older.get("messages").get(0).get("body").asString());
     }
 
     @Test
@@ -358,15 +358,15 @@ class SocialIntegrationTest {
                 .andExpect(status().isOk()));
         JsonNode card = sent.get("sharedPost");
         assertTrue(card.get("available").asBoolean());
-        assertEquals("Avocados 3 for $2", card.get("title").asText());
-        assertEquals(author.username, card.get("authorUsername").asText());
+        assertEquals("Avocados 3 for $2", card.get("title").asString());
+        assertEquals(author.username, card.get("authorUsername").asString());
 
         JsonNode chat = read(send(get("/api/messages/with/" + a.username), b.bearer, null));
         assertEquals(deal, chat.get("messages").get(0).get("sharedPost").get("id").asLong());
 
         // A share with no text previews as a deal; a missing post can't be shared.
         send(post("/api/messages"), b.bearer, Map.of("to", a.username, "sharedPostId", deal)).andExpect(status().isOk());
-        assertEquals("Shared a deal", read(send(get("/api/messages"), a.bearer, null)).get(0).get("preview").asText());
+        assertEquals("Shared a deal", read(send(get("/api/messages"), a.bearer, null)).get(0).get("preview").asString());
         send(post("/api/messages"), a.bearer, Map.of("to", b.username, "sharedPostId", 999999999)).andExpect(status().isNotFound());
 
         // Once the author deletes the post, the card says it's gone.
@@ -391,7 +391,7 @@ class SocialIntegrationTest {
 
         JsonNode sent = read(send(post("/api/messages"), a.bearer, Map.of("to", b.username, "sharedPostId", id))
                 .andExpect(status().isOk()));
-        assertEquals("https://www.tiktok.com/@someone/video/123", sent.get("sharedPost").get("videoUrl").asText());
+        assertEquals("https://www.tiktok.com/@someone/video/123", sent.get("sharedPost").get("videoUrl").asString());
     }
 
     @Test

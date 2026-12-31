@@ -4,7 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.web.client.RestTemplateBuilder;
+import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -42,8 +42,8 @@ public class OpenAiChatCompletionClient implements ChatCompletionClient {
                                       @Value("${openai.reasoning-effort:none}") String reasoningEffort,
                                       @Value("${openai.base-url:" + DEFAULT_BASE_URL + "}") String baseUrl) {
         this(restTemplateBuilder
-                        .setConnectTimeout(Duration.ofSeconds(5))
-                        .setReadTimeout(Duration.ofSeconds(30))
+                        .connectTimeout(Duration.ofSeconds(5))
+                        .readTimeout(Duration.ofSeconds(30))
                         .build(),
                 apiKey, model, reasoningEffort, baseUrl.replaceAll("/+$", "") + "/chat/completions");
     }

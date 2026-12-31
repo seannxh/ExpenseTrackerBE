@@ -1,10 +1,10 @@
 package com.springboot.api.expensetracker.profile;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.model.Money;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.web.client.RestTemplateBuilder;
+import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -31,7 +31,7 @@ public class RentCastValuationClient implements HomeValuationClient {
     public RentCastValuationClient(RestTemplateBuilder builder, ObjectMapper json,
                                    @Value("${app.valuation.rentcast.api-key:}") String apiKey,
                                    @Value("${app.valuation.rentcast.base-url:https://api.rentcast.io/v1}") String baseUrl) {
-        this.http = builder.setConnectTimeout(Duration.ofSeconds(5)).setReadTimeout(Duration.ofSeconds(20)).build();
+        this.http = builder.connectTimeout(Duration.ofSeconds(5)).readTimeout(Duration.ofSeconds(20)).build();
         this.json = json;
         this.apiKey = apiKey.trim();
         this.baseUrl = baseUrl.trim().replaceAll("/+$", "");
@@ -56,7 +56,7 @@ public class RentCastValuationClient implements HomeValuationClient {
             }
             return Optional.of(new Estimate(Money.of(root.get("price").decimalValue()),
                     decimalOrNull(root, "priceRangeLow"), decimalOrNull(root, "priceRangeHigh"),
-                    root.path("subjectProperty").path("formattedAddress").asText(null)));
+                    root.path("subjectProperty").path("formattedAddress").asString(null)));
         } catch (HttpClientErrorException e) {
             int code = e.getStatusCode().value();
             if (code == 404 || code == 400) {
@@ -69,7 +69,7 @@ public class RentCastValuationClient implements HomeValuationClient {
                 throw new LookupFailed(LookupFailed.Reason.LIMIT_REACHED, "RentCast returned 429");
             }
             throw new LookupFailed(LookupFailed.Reason.UNAVAILABLE, "RentCast returned " + code);
-        } catch (org.springframework.web.client.RestClientException | java.io.IOException e) {
+        } catch (org.springframework.web.client.RestClientException | tools.jackson.core.JacksonException e) {
             throw new LookupFailed(LookupFailed.Reason.UNAVAILABLE, "RentCast didn't answer");
         }
     }
@@ -79,7 +79,7 @@ public class RentCastValuationClient implements HomeValuationClient {
      * moves the estimate more than leaving it out, so RentCast picks the type itself when none is set.
      */
     static String valueUrl(String baseUrl, Property p) {
-        UriComponentsBuilder uri = UriComponentsBuilder.fromHttpUrl(baseUrl + "/avm/value")
+        UriComponentsBuilder uri = UriComponentsBuilder.fromUriString(baseUrl + "/avm/value")
                 .queryParam("address", p.address());
         if (p.homeType() != null) uri.queryParam("propertyType", p.homeType().label());
         if (p.bedrooms() != null) uri.queryParam("bedrooms", p.bedrooms());

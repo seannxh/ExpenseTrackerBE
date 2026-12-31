@@ -1,11 +1,11 @@
 package com.springboot.api.expensetracker.social;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -45,7 +45,7 @@ class MessageEncryptionIntegrationTest {
         String session = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andReturn().getResponse().getCookie("session").getValue();
         String bearer = "Bearer " + session;
-        String username = read(send(get("/api/profile"), bearer, null)).get("username").asText();
+        String username = read(send(get("/api/profile"), bearer, null)).get("username").asString();
         return new Person(bearer, username);
     }
 
@@ -87,9 +87,9 @@ class MessageEncryptionIntegrationTest {
                 "select count(*) from direct_messages where body like '%4417%' or sealed_body like '%4417%'", Integer.class));
 
         JsonNode chat = read(send(get("/api/messages/with/" + a.username), b.bearer, null));
-        assertEquals(secret, chat.get("messages").get(0).get("body").asText());
+        assertEquals(secret, chat.get("messages").get(0).get("body").asString());
         JsonNode list = read(send(get("/api/messages"), b.bearer, null));
-        assertEquals(secret, list.get(0).get("preview").asText());
+        assertEquals(secret, list.get(0).get("preview").asString());
     }
 
     @Test
@@ -112,8 +112,8 @@ class MessageEncryptionIntegrationTest {
         messages.saveAndFlush(old);
 
         JsonNode chat = read(send(get("/api/messages/with/" + a.username), b.bearer, null));
-        assertEquals("first sealed one", chat.get("messages").get(0).get("body").asText());
-        assertEquals("an old plain one", chat.get("messages").get(1).get("body").asText());
+        assertEquals("first sealed one", chat.get("messages").get(0).get("body").asString());
+        assertEquals("an old plain one", chat.get("messages").get(1).get("body").asString());
     }
 
     @Test
@@ -128,7 +128,7 @@ class MessageEncryptionIntegrationTest {
         jdbc.update("update direct_messages set sealed_body = ? where id = ?", other, bad);
 
         JsonNode chat = read(send(get("/api/messages/with/" + a.username), b.bearer, null).andExpect(status().isOk()));
-        assertEquals(MessageService.UNREADABLE, chat.get("messages").get(0).get("body").asText());
-        assertEquals("two", chat.get("messages").get(1).get("body").asText());
+        assertEquals(MessageService.UNREADABLE, chat.get("messages").get(0).get("body").asString());
+        assertEquals("two", chat.get("messages").get(1).get("body").asString());
     }
 }

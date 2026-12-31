@@ -54,7 +54,7 @@ flowchart LR
 | Layer | Technology |
 |---|---|
 | Web app | React 19, TypeScript, Vite, Tailwind CSS 4, Recharts, Axios |
-| API | Java 17, Spring Boot 3.5, Spring Security, Spring Data JPA |
+| API | Java 17, Spring Boot 4.2, Spring Security, Spring Data JPA |
 | Data | MySQL-compatible database (TiDB Cloud) in production with Flyway migrations, in-memory H2 in tests |
 | AI | Chat completions with tool calling and image input (default `gpt-6-luna`, with reasoning off) |
 | Banks | Plaid (Link and Transactions) |
@@ -206,7 +206,6 @@ and, whenever the app opens, asks Plaid what changed since last time.
 
 | Limit | Why it matters | Next step |
 |---|---|---|
-| Spring Boot 3.5 | Its free support ended in June 2026 | Upgrade to 4.x |
 | Notices appear only while the app is open | No nudge when it is closed | Subscription emails are built; switch on `APP_ALERTS_EMAILS_ENABLED` |
 | `TRUSTED_PUBLIC_PROXIES` is unmeasured on Render | Users could share one login limit | Check the header on the live service |
 | The free server sleeps after 15 quiet minutes | The next visitor waits for it to start. Net worth catches up on missed nights; subscription emails don't | A paid server |

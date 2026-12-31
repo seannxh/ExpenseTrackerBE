@@ -1,7 +1,7 @@
 package com.springboot.api.expensetracker.profile;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.model.Money;
 
 import java.math.BigDecimal;

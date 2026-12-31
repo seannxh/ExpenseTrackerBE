@@ -1,6 +1,6 @@
 package com.springboot.api.expensetracker.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.exception.ApiError;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;

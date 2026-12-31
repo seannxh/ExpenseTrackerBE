@@ -1,6 +1,6 @@
 package com.springboot.api.expensetracker.agent;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.agent.llm.ChatCompletion;
 import com.springboot.api.expensetracker.agent.llm.ChatCompletionClient;
 import com.springboot.api.expensetracker.agent.llm.LlmException;

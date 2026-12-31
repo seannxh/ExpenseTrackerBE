@@ -1,7 +1,7 @@
 package com.springboot.api.expensetracker.agent;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.agent.llm.ChatCompletion;
 import com.springboot.api.expensetracker.agent.llm.ChatCompletionClient;
 import com.springboot.api.expensetracker.agent.llm.LlmException;
@@ -104,14 +104,14 @@ class ChatQuizMarkingTest {
             first.path("expenses").forEach(rows::add);
             return switch (q.find()) {
                 case "total" -> "That comes to $" + first.path("total_spent").decimalValue().toPlainString() + ".";
-                case "top" -> first.at("/by_category/0/category").asText() + ", at $" + first.at("/by_category/0/total").decimalValue().toPlainString() + ".";
+                case "top" -> first.at("/by_category/0/category").asString() + ", at $" + first.at("/by_category/0/total").decimalValue().toPlainString() + ".";
                 case "difference" -> "The difference is $" + first.path("total_spent").decimalValue()
                         .subtract(r.get(1).path("total_spent").decimalValue()).toPlainString() + ".";
                 case "count" -> "You did that " + first.path("total_matching").asInt() + " times.";
-                case "newest" -> "$" + rows.stream().filter(e -> q.calls().get(0).category().equals(e.path("category").asText()))
-                        .findFirst().orElseThrow().path("amount").asText();
+                case "newest" -> "$" + rows.stream().filter(e -> q.calls().get(0).category().equals(e.path("category").asString()))
+                        .findFirst().orElseThrow().path("amount").asString();
                 case "largest" -> "$" + rows.stream().map(e -> e.path("amount").decimalValue()).max(BigDecimal::compareTo).orElseThrow();
-                default -> "$" + rows.stream().filter(e -> q.find().equals("on:" + e.path("date").asText())).findFirst().orElseThrow().path("amount").asText();
+                default -> "$" + rows.stream().filter(e -> q.find().equals("on:" + e.path("date").asString())).findFirst().orElseThrow().path("amount").asString();
             };
         } catch (Exception e) {
             return "I couldn't work that out.";

@@ -1,15 +1,15 @@
 package com.springboot.api.expensetracker.profile;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.stubbing.Answer;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ActiveProfiles;
@@ -42,10 +42,10 @@ class SlowLookupsIntegrationTest {
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
-    @MockBean HomeValuationClient valuations;
-    @MockBean CarPhotoClient photos;
-    @MockBean CryptoPriceService prices;
-    @MockBean WalletService wallets;
+    @MockitoBean HomeValuationClient valuations;
+    @MockitoBean CarPhotoClient photos;
+    @MockitoBean CryptoPriceService prices;
+    @MockitoBean WalletService wallets;
 
     private final ExecutorService people = Executors.newCachedThreadPool();
     private final Semaphore asked = new Semaphore(0);
@@ -165,8 +165,8 @@ class SlowLookupsIntegrationTest {
         answers.release(2);
 
         JsonNode pictured = read(photo.get(10, TimeUnit.SECONDS));
-        assertEquals("New name", pictured.get("name").asText());
-        assertEquals("https://example.com/car.jpg", pictured.get("imageUrl").asText());
+        assertEquals("New name", pictured.get("name").asString());
+        assertEquals("https://example.com/car.jpg", pictured.get("imageUrl").asString());
         assertTrue(read(refresh.get(10, TimeUnit.SECONDS)).toString().contains("New label"));
         String saved = read(send(get("/api/assets"), me, null)).toString();
         assertTrue(saved.contains("New name") && saved.contains("New label"));
