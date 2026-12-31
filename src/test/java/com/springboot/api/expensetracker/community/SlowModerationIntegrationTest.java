@@ -78,7 +78,7 @@ class SlowModerationIntegrationTest {
         String body = json.writeValueAsString(Map.of("name", name, "email", "s" + UUID.randomUUID() + "@example.com", "password", "Password1"));
         String who = "Bearer " + mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andReturn().getResponse().getCookie("session").getValue();
-        read(send(get("/profile"), who, null)); // their @username is made on first use
+        read(send(get("/api/profile"), who, null)); // their @username is made on first use
         return who;
     }
 
