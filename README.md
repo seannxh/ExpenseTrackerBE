@@ -12,6 +12,30 @@ Interactive docs: `/swagger-ui/index.html`. Health check: `GET /actuator/health`
 
 What the product does and how the whole system fits together: [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md).
 
+## Eval score
+
+**The AI chat got 29 of 30 right** on `gpt-6-luna` (December 30, 2026), up from 16 of 30 on `gpt-4o-mini` earlier that day.
+
+| Check | gpt-4o-mini | gpt-6-luna |
+|---|---|---|
+| Whole answer right | 16 of 30 | **29 of 30** |
+| Chose the right tool | 30 of 30 | 29 of 30 |
+| Right dates | 14 of 28 | 28 of 28 |
+| Right category | 28 of 28 | 28 of 28 |
+| Right number | 15 of 28 | 28 of 28 |
+
+- **What it checks:** 30 questions about made-up expenses with known totals, such as "How much did gas cost me in October?"
+  or "Add 52.75 for gas at Quick Fuel yesterday". An answer counts only when the tool, dates, category and number are all right.
+- **What went wrong first:** 13 of the 14 misses were a month with no year, which the model looked up in 2023.
+- **What changed:** the prompt now lists recent dates, a check in the code sends back an old year nobody asked for, and the
+  model is newer. All three came together, so the score doesn't show how much each one helped.
+- **What it still misses:** "I bought lunch today, add it please". It tried to save $0 before asking for the amount. The code
+  refused the $0, so the person only sees the question.
+- **How far to trust it:** this is one run for each column, and the fix was written after reading the misses on these same
+  questions. New questions could score lower. Receipt photos and the deal check aren't part of it.
+- **Run it:** Actions > Chat quiz > Run workflow. It needs an `OPENAI_API_KEY` secret and cost $0.007 on `gpt-6-luna`.
+  The questions are in [chat-quiz.json](src/test/resources/chat-quiz.json).
+
 ## Errors
 
 Every error has the same JSON body (no stack traces, no internals):
@@ -227,5 +251,5 @@ CORS and rate limiting. `FlywayMigrationTest` runs the real migrations. GitHub r
 ### Chat quiz
 
 Thirty questions on made-up expenses with known totals check whether the chat picks the right tool, dates and category and
-gives the right number. The normal tests check the marking with a scripted AI, which is free. Asking the real AI costs a
-few cents and is only started by hand, with the "Chat quiz" workflow in the Actions tab.
+gives the right number. The normal tests check the marking with a scripted AI, which is free. Asking the real AI costs
+about a penny and is only started by hand. The [eval score](#eval-score) is at the top.
