@@ -111,7 +111,7 @@ class OpenAiChatCompletionClientTest {
     @Test
     void treatsBlankOrPlaceholderKeysAsNotConfigured() {
         assertTrue(client.isConfigured());
-        assertFalse(new OpenAiChatCompletionClient(new RestTemplate(), " ", "m").isConfigured());
-        assertFalse(new OpenAiChatCompletionClient(new RestTemplate(), "not-configured", "m").isConfigured());
+        assertFalse(new OpenAiChatCompletionClient(new RestTemplate(), " ", "m", "none").isConfigured());
+        assertFalse(new OpenAiChatCompletionClient(new RestTemplate(), "not-configured", "m", "none").isConfigured());
     }
 }
