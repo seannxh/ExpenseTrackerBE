@@ -1,7 +1,7 @@
 package com.springboot.api.expensetracker.agent;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.agent.llm.ToolCall;
 
 import java.time.DayOfWeek;
@@ -66,7 +66,7 @@ final class ChatDates {
                 start = date(args, "date");
                 end = start;
             }
-        } catch (com.fasterxml.jackson.core.JsonProcessingException | DateTimeParseException e) {
+        } catch (tools.jackson.core.JacksonException | DateTimeParseException e) {
             return null; // the tool itself explains what is wrong
         }
         LocalDate from = start == null ? end : start;
@@ -84,13 +84,9 @@ final class ChatDates {
                 : end == null ? "from " + newFrom
                 : start.equals(end) ? newFrom.toString()
                 : newFrom + " to " + newEnd;
-        try {
-            return JSON.writeValueAsString(Map.of("error", "This looks in " + from.getYear() + ", but the user named no year. "
-                    + "The most recent match is " + better + ". Call the tool again with those dates. "
-                    + "Only if the user did ask for an earlier time, repeat this call unchanged."));
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
+        return JSON.writeValueAsString(Map.of("error", "This looks in " + from.getYear() + ", but the user named no year. "
+                + "The most recent match is " + better + ". Call the tool again with those dates. "
+                + "Only if the user did ask for an earlier time, repeat this call unchanged."));
     }
 
     /** The user wrote this year, as 2024 or '24, or asked for "last year". */
@@ -106,7 +102,7 @@ final class ChatDates {
     }
 
     private static LocalDate date(JsonNode args, String field) {
-        String text = args.path(field).asText("").trim();
+        String text = args.path(field).asString("").trim();
         return text.isEmpty() || text.equals("null") ? null : LocalDate.parse(text);
     }
 }

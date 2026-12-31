@@ -1,10 +1,10 @@
 package com.springboot.api.expensetracker.social;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
@@ -38,7 +38,7 @@ class FollowIntegrationTest {
         String session = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andReturn().getResponse().getCookie("session").getValue();
         String bearer = "Bearer " + session;
-        return new Person(bearer, read(send(get("/api/profile"), bearer, null)).get("username").asText());
+        return new Person(bearer, read(send(get("/api/profile"), bearer, null)).get("username").asString());
     }
 
     private ResultActions send(MockHttpServletRequestBuilder request, String bearer, Object body) throws Exception {
@@ -71,7 +71,7 @@ class FollowIntegrationTest {
         assertTrue(after.get("iFollow").asBoolean());
         assertFalse(after.get("followsMe").asBoolean());
         assertEquals(1, after.get("followers").asInt());
-        assertEquals("NONE", after.get("relationship").asText(), "following isn't friendship");
+        assertEquals("NONE", after.get("relationship").asString(), "following isn't friendship");
         // Following twice changes nothing.
         send(post("/api/people/" + star.username + "/follow"), fan.bearer, null).andExpect(status().isOk());
         assertEquals(1, read(send(get("/api/people/" + star.username), fan.bearer, null)).get("followers").asInt());
@@ -81,10 +81,10 @@ class FollowIntegrationTest {
         assertTrue(read(send(get("/api/people/" + fan.username), star.bearer, null)).get("followsMe").asBoolean());
 
         JsonNode followers = read(send(get("/api/people/" + star.username + "/followers"), star.bearer, null));
-        assertEquals(fan.username, followers.get("people").get(0).get("username").asText());
+        assertEquals(fan.username, followers.get("people").get(0).get("username").asString());
         assertFalse(followers.get("people").get(0).get("iFollow").asBoolean());
         assertEquals(star.username, read(send(get("/api/people/" + fan.username + "/following"), fan.bearer, null))
-                .get("people").get(0).get("username").asText());
+                .get("people").get(0).get("username").asString());
         // Fan's lists are private to star until they follow each other.
         send(get("/api/people/" + fan.username + "/following"), star.bearer, null).andExpect(status().isForbidden());
         send(get("/api/people/" + fan.username + "/followers"), star.bearer, null).andExpect(status().isForbidden());
@@ -123,7 +123,7 @@ class FollowIntegrationTest {
         JsonNode feed = read(send(get("/api/deals/following"), me.bearer, null));
         assertEquals(1, feed.get("content").size());
         assertEquals(theirs, feed.get("content").get(0).get("id").asLong());
-        assertEquals(followed.username, feed.get("content").get(0).get("authorUsername").asText());
+        assertEquals(followed.username, feed.get("content").get(0).get("authorUsername").asString());
         for (JsonNode p : feed.get("content")) {
             assertNotEquals(notTheirs, p.get("id").asLong());
         }
@@ -133,7 +133,7 @@ class FollowIntegrationTest {
         long newer = dealBy(followed, "Newer followed deal");
         JsonNode first = read(send(get("/api/deals/following?size=1"), me.bearer, null));
         assertEquals(newer, first.get("content").get(0).get("id").asLong());
-        String cursor = first.get("nextCursor").asText();
+        String cursor = first.get("nextCursor").asString();
         JsonNode second = read(send(get("/api/deals/following?size=1&cursor=" + cursor), me.bearer, null));
         assertEquals(theirs, second.get("content").get(0).get("id").asLong());
         assertTrue(second.get("last").asBoolean());

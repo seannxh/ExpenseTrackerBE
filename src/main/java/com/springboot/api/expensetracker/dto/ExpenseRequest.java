@@ -1,7 +1,7 @@
 package com.springboot.api.expensetracker.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.annotation.JsonDeserialize;
 import com.springboot.api.expensetracker.model.EntryKind;
 
 import jakarta.validation.constraints.DecimalMax;

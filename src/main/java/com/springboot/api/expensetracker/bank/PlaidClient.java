@@ -1,9 +1,9 @@
 package com.springboot.api.expensetracker.bank;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.web.client.RestTemplateBuilder;
+import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -46,7 +46,7 @@ public class PlaidClient {
                        @Value("${app.bank.plaid.client-id:}") String clientId,
                        @Value("${app.bank.plaid.secret:}") String secret,
                        @Value("${app.bank.plaid.base-url:https://sandbox.plaid.com}") String baseUrl) {
-        this.http = builder.setConnectTimeout(Duration.ofSeconds(5)).setReadTimeout(Duration.ofSeconds(30)).build();
+        this.http = builder.connectTimeout(Duration.ofSeconds(5)).readTimeout(Duration.ofSeconds(30)).build();
         this.json = json;
         this.clientId = clientId.trim();
         this.secret = secret.trim();
@@ -81,12 +81,12 @@ public class PlaidClient {
         } else {
             body.put("access_token", accessToken);
         }
-        return post("/link/token/create", body).path("link_token").asText();
+        return post("/link/token/create", body).path("link_token").asString("");
     }
 
     public Exchange exchange(String publicToken) {
         JsonNode r = post("/item/public_token/exchange", Map.of("public_token", publicToken));
-        return new Exchange(r.path("access_token").asText(), r.path("item_id").asText());
+        return new Exchange(r.path("access_token").asString(""), r.path("item_id").asString(""));
     }
 
     public Page sync(String accessToken, String cursor) {
@@ -96,24 +96,24 @@ public class PlaidClient {
         }
         JsonNode r = post("/transactions/sync", body);
         List<String> removed = new ArrayList<>();
-        r.path("removed").forEach(n -> removed.add(n.path("transaction_id").asText()));
+        r.path("removed").forEach(n -> removed.add(n.path("transaction_id").asString("")));
         return new Page(transactions(r.path("added")), transactions(r.path("modified")), removed,
-                r.path("next_cursor").asText(""), r.path("has_more").asBoolean());
+                r.path("next_cursor").asString(""), r.path("has_more").asBoolean(false));
     }
 
     /** Every account in the login with its cached balance (/accounts/get, which costs nothing extra). */
     public List<Account> accounts(String accessToken) {
         JsonNode r = post("/accounts/get", Map.of("access_token", accessToken));
         // Cached balances can still come back after the bank stops sharing new ones. The item says so.
-        String problem = r.path("item").path("error").path("error_code").asText("");
+        String problem = r.path("item").path("error").path("error_code").asString("");
         if ("ITEM_LOGIN_REQUIRED".equals(problem)) {
             throw new PlaidException(problem);
         }
         List<Account> out = new ArrayList<>();
         for (JsonNode a : r.path("accounts")) {
             JsonNode current = a.path("balances").path("current");
-            out.add(new Account(a.path("account_id").asText(), a.path("name").asText(""), a.path("mask").asText(""),
-                    a.path("type").asText(""), a.path("subtype").asText(""),
+            out.add(new Account(a.path("account_id").asString(""), a.path("name").asString(""), a.path("mask").asString(""),
+                    a.path("type").asString(""), a.path("subtype").asString(""),
                     current.isNumber() ? current.decimalValue() : null));
         }
         return out;
@@ -128,10 +128,10 @@ public class PlaidClient {
         for (JsonNode n : list) {
             JsonNode category = n.path("personal_finance_category");
             // The authorized date is when the user paid; the posted date can be days later.
-            String date = n.hasNonNull("authorized_date") ? n.path("authorized_date").asText() : n.path("date").asText();
-            String title = n.hasNonNull("merchant_name") ? n.path("merchant_name").asText() : n.path("name").asText();
-            out.add(new Transaction(n.path("transaction_id").asText(), n.path("pending").asBoolean(), LocalDate.parse(date),
-                    n.path("amount").decimalValue(), title, category.path("primary").asText(""), category.path("detailed").asText("")));
+            String date = n.hasNonNull("authorized_date") ? n.path("authorized_date").asString("") : n.path("date").asString("");
+            String title = n.hasNonNull("merchant_name") ? n.path("merchant_name").asString("") : n.path("name").asString("");
+            out.add(new Transaction(n.path("transaction_id").asString(""), n.path("pending").asBoolean(false), LocalDate.parse(date),
+                    n.path("amount").decimalValue(), title, category.path("primary").asString(""), category.path("detailed").asString("")));
         }
         return out;
     }
@@ -156,7 +156,7 @@ public class PlaidClient {
 
     private String errorCode(String body) {
         try {
-            return json.readTree(body).path("error_code").asText("UNAVAILABLE");
+            return json.readTree(body).path("error_code").asString("UNAVAILABLE");
         } catch (Exception e) {
             return "UNAVAILABLE";
         }

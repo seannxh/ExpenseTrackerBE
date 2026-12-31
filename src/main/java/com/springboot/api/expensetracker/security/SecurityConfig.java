@@ -1,6 +1,6 @@
 package com.springboot.api.expensetracker.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.exception.ApiError;
 import com.springboot.api.expensetracker.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -23,7 +23,7 @@ import org.springframework.security.web.authentication.AuthenticationFailureHand
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
-import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.web.cors.CorsConfigurationSource;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -106,15 +106,15 @@ public class SecurityConfig {
                 .cors(c -> c.configurationSource(cors))
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfTokens())
-                        // The frontend sends the cookie's value as it is. Spring Security 6 otherwise expects a
+                        // The frontend sends the cookie's value as it is. Spring Security otherwise expects a
                         // masked copy of the token in the header and refuses the plain one.
                         .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
                         .requireCsrfProtectionMatcher(SecurityConfig::needsCsrfCheck))
 
                 // API clients (XHR) must get 401 JSON, not a 302 to Google; only the OAuth routes may redirect.
                 .exceptionHandling(ex -> ex
-                        .defaultAuthenticationEntryPointFor(unauthorized, new AntPathRequestMatcher("/api/**"))
-                        .defaultAuthenticationEntryPointFor(unauthorized, new AntPathRequestMatcher("/actuator/**"))
+                        .defaultAuthenticationEntryPointFor(unauthorized, PathPatternRequestMatcher.withDefaults().matcher("/api/**"))
+                        .defaultAuthenticationEntryPointFor(unauthorized, PathPatternRequestMatcher.withDefaults().matcher("/actuator/**"))
                         .accessDeniedHandler(forbidden)
                 )
 

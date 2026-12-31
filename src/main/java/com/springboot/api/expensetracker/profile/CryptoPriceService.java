@@ -1,8 +1,8 @@
 package com.springboot.api.expensetracker.profile;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.web.client.RestTemplateBuilder;
+import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -45,7 +45,7 @@ public class CryptoPriceService {
     public CryptoPriceService(RestTemplateBuilder builder,
                               @Value("${app.crypto.coingecko.base-url:https://api.coingecko.com/api/v3}") String baseUrl,
                               @Value("${app.crypto.coingecko.api-key:}") String apiKey) {
-        this.http = builder.setConnectTimeout(Duration.ofSeconds(5)).setReadTimeout(Duration.ofSeconds(10)).build();
+        this.http = builder.connectTimeout(Duration.ofSeconds(5)).readTimeout(Duration.ofSeconds(10)).build();
         this.baseUrl = baseUrl.trim().replaceAll("/+$", "");
         this.apiKey = apiKey.trim();
     }
@@ -61,7 +61,7 @@ public class CryptoPriceService {
             else missing.add(id);
         }
         if (!missing.isEmpty()) {
-            JsonNode body = get(UriComponentsBuilder.fromHttpUrl(baseUrl + "/simple/price")
+            JsonNode body = get(UriComponentsBuilder.fromUriString(baseUrl + "/simple/price")
                     .queryParam("ids", String.join(",", missing)).queryParam("vs_currencies", "usd"));
             for (String id : missing) {
                 JsonNode p = body == null ? null : body.path(id).path("usd");
@@ -84,13 +84,13 @@ public class CryptoPriceService {
         Instant now = Instant.now(clock);
         Cached<List<Coin>> c = searches.get(q);
         if (c != null && c.at().plus(SEARCH_TTL).isAfter(now)) return c.value();
-        JsonNode body = get(UriComponentsBuilder.fromHttpUrl(baseUrl + "/search").queryParam("query", q));
+        JsonNode body = get(UriComponentsBuilder.fromUriString(baseUrl + "/search").queryParam("query", q));
         List<Coin> coins = new ArrayList<>();
         if (body != null) {
             for (JsonNode n : body.path("coins")) {
                 if (coins.size() == 8) break;
-                coins.add(new Coin(n.path("id").asText(), n.path("name").asText(), n.path("symbol").asText().toUpperCase(Locale.ROOT),
-                        n.path("thumb").asText("").startsWith("https://") ? n.path("thumb").asText() : null));
+                coins.add(new Coin(n.path("id").asString(""), n.path("name").asString(""), n.path("symbol").asString("").toUpperCase(Locale.ROOT),
+                        n.path("thumb").asString("").startsWith("https://") ? n.path("thumb").asString("") : null));
             }
             searches.put(q, new Cached<>(coins, now));
         }

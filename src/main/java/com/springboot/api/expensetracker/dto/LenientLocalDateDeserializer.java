@@ -1,17 +1,16 @@
 package com.springboot.api.expensetracker.dto;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.databind.DeserializationContext;
-import com.fasterxml.jackson.databind.JsonDeserializer;
+import tools.jackson.core.JsonParser;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ValueDeserializer;
 
-import java.io.IOException;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 
 /** Accepts yyyy-MM-dd and also full ISO timestamps (only the date part is used). */
-public class LenientLocalDateDeserializer extends JsonDeserializer<LocalDate> {
+public class LenientLocalDateDeserializer extends ValueDeserializer<LocalDate> {
     @Override
-    public LocalDate deserialize(JsonParser p, DeserializationContext ctxt) throws IOException {
+    public LocalDate deserialize(JsonParser p, DeserializationContext ctxt) {
         String text = p.getValueAsString();
         if (text == null || text.isBlank()) {
             return null;

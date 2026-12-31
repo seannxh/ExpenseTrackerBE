@@ -1,6 +1,6 @@
 package com.springboot.api.expensetracker.agent.tools;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
@@ -16,7 +16,7 @@ final class ToolArguments {
         if (node == null || node.isNull()) {
             return null;
         }
-        String value = node.asText().trim();
+        String value = node.asString("").trim();
         return value.isEmpty() ? null : value;
     }
 
@@ -48,7 +48,7 @@ final class ToolArguments {
 
     static int boundedInt(JsonNode args, String field, int defaultValue, int min, int max) {
         JsonNode node = args.get(field);
-        int value = node == null || !node.canConvertToInt() ? defaultValue : node.asInt();
+        int value = node == null || !node.canConvertToInt() ? defaultValue : node.asInt(defaultValue);
         return Math.max(min, Math.min(value, max));
     }
 }

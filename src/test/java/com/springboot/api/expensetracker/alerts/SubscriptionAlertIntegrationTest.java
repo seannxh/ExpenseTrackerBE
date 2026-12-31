@@ -1,6 +1,6 @@
 package com.springboot.api.expensetracker.alerts;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.mail.BrandedEmail;
 import com.springboot.api.expensetracker.mail.EmailSender;
 import com.springboot.api.expensetracker.model.UserModel;
@@ -8,9 +8,9 @@ import com.springboot.api.expensetracker.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -36,7 +36,7 @@ class SubscriptionAlertIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired UserRepository users;
     @Autowired SubscriptionAlertService alerts;
-    @MockBean EmailSender mailer;
+    @MockitoBean EmailSender mailer;
 
     private final LocalDate today = LocalDate.now(ZoneId.of("America/Chicago"));
 

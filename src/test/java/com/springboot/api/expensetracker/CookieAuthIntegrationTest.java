@@ -1,6 +1,6 @@
 package com.springboot.api.expensetracker;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.mail.EmailSender;
 import com.springboot.api.expensetracker.model.RefreshToken;
 import com.springboot.api.expensetracker.repository.RefreshTokenRepository;
@@ -9,9 +9,9 @@ import com.springboot.api.expensetracker.security.SessionService;
 import com.springboot.api.expensetracker.security.TokenHasher;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
@@ -40,7 +40,7 @@ class CookieAuthIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired OAuthLoginCodes oauthCodes;
     @Autowired RefreshTokenRepository refreshTokens;
-    @MockBean EmailSender emailSender;
+    @MockitoBean EmailSender emailSender;
 
     record Browser(Cookie access, Cookie refresh) {
         Cookie[] cookies() {

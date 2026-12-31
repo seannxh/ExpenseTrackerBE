@@ -1,16 +1,16 @@
 package com.springboot.api.expensetracker.community;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.agent.llm.ChatCompletion;
 import com.springboot.api.expensetracker.agent.llm.ChatCompletionClient;
 import com.springboot.api.expensetracker.agent.llm.LlmException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
@@ -39,7 +39,7 @@ class CommunityRepliesAndModerationIntegrationTest {
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
-    @MockBean ChatCompletionClient llm;
+    @MockitoBean ChatCompletionClient llm;
 
     @BeforeEach
     void allowByDefault() {
@@ -105,13 +105,13 @@ class CommunityRepliesAndModerationIntegrationTest {
         long id = create(author, deal("Milk $2")).get("id").asLong();
 
         JsonNode c = read(send(post("/api/deals/" + id + "/comments"), replier, Map.of("body", "Still on today?")).andExpect(status().isOk()));
-        assertTrue(c.get("authorUsername").asText().startsWith("ben"), "replies show the @username");
+        assertTrue(c.get("authorUsername").asString().startsWith("ben"), "replies show the @username");
         send(post("/api/deals/" + id + "/comments"), author, Map.of("body", "Yes, until Sunday")).andExpect(status().isOk());
         send(post("/api/deals/" + id + "/comments"), author, Map.of("body", " ")).andExpect(status().isBadRequest());
 
         JsonNode thread = read(send(get("/api/deals/" + id + "/comments"), replier, null).andExpect(status().isOk()));
         assertEquals(2, thread.size());
-        assertEquals("Still on today?", thread.get(0).get("body").asText());
+        assertEquals("Still on today?", thread.get(0).get("body").asString());
         assertEquals(2, read(send(get("/api/deals/" + id), replier, null)).get("commentCount").asInt());
 
         send(delete("/api/deals/comments/" + c.get("id").asLong()), author, null).andExpect(status().isNotFound());
@@ -135,7 +135,7 @@ class CommunityRepliesAndModerationIntegrationTest {
         send(post("/api/deals"), author, d).andExpect(status().isBadRequest());
         d.put("videoUrl", "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
         JsonNode created = create(author, d);
-        assertEquals("https://www.youtube.com/watch?v=dQw4w9WgXcQ", created.get("videoUrl").asText());
+        assertEquals("https://www.youtube.com/watch?v=dQw4w9WgXcQ", created.get("videoUrl").asString());
         long id = created.get("id").asLong();
 
         MockMultipartFile photo = new MockMultipartFile("image", "deal.jpg", "image/jpeg", JPEG);
@@ -164,16 +164,16 @@ class CommunityRepliesAndModerationIntegrationTest {
 
         verdict("hold");
         JsonNode held = create(author, deal("Send me $50 for a coupon"));
-        assertEquals("UNDER_REVIEW", held.get("status").asText());
+        assertEquals("UNDER_REVIEW", held.get("status").asString());
         send(get("/api/deals/" + held.get("id").asLong()), other, null).andExpect(status().isNotFound());
 
         verdict("remove");
         JsonNode removed = create(author, deal("Buy followers cheap"));
-        assertEquals("REMOVED", removed.get("status").asText());
+        assertEquals("REMOVED", removed.get("status").asString());
 
         // A model outage holds the post rather than publishing it.
         when(llm.complete(anyList(), anyList())).thenThrow(new LlmException(LlmException.Reason.UNAVAILABLE, "down", null));
-        assertEquals("UNDER_REVIEW", create(author, deal("Normal deal")).get("status").asText());
+        assertEquals("UNDER_REVIEW", create(author, deal("Normal deal")).get("status").asString());
 
         send(get("/api/deals/review/queue"), other, null).andExpect(status().isForbidden());
         assertFalse(read(send(get("/api/deals/review/access"), other, null)).get("reviewer").asBoolean());
@@ -182,10 +182,10 @@ class CommunityRepliesAndModerationIntegrationTest {
         JsonNode queue = read(send(get("/api/deals/review/queue"), rev, null).andExpect(status().isOk()));
         boolean found = false;
         for (JsonNode item : queue) {
-            if (item.get("type").asText().equals("POST") && item.get("id").asLong() == held.get("id").asLong()) {
+            if (item.get("type").asString().equals("POST") && item.get("id").asLong() == held.get("id").asLong()) {
                 found = true;
-                assertEquals("test reason", item.get("reason").asText());
-                assertEquals("Sam", item.get("authorName").asText());
+                assertEquals("test reason", item.get("reason").asString());
+                assertEquals("Sam", item.get("authorName").asString());
             }
         }
         assertTrue(found);

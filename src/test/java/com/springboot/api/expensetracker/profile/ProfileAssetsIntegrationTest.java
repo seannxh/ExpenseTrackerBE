@@ -1,12 +1,12 @@
 package com.springboot.api.expensetracker.profile;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -32,10 +32,10 @@ class ProfileAssetsIntegrationTest {
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
-    @MockBean HomeValuationClient valuations;
-    @MockBean CryptoPriceService prices;
-    @MockBean WalletService wallets;
-    @MockBean com.springboot.api.expensetracker.bank.BankService banks;
+    @MockitoBean HomeValuationClient valuations;
+    @MockitoBean CryptoPriceService prices;
+    @MockitoBean WalletService wallets;
+    @MockitoBean com.springboot.api.expensetracker.bank.BankService banks;
 
     private record Person(String bearer, String username) {
     }
@@ -45,7 +45,7 @@ class ProfileAssetsIntegrationTest {
         String session = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andReturn().getResponse().getCookie("session").getValue();
         String bearer = "Bearer " + session;
-        return new Person(bearer, read(send(get("/api/profile"), bearer, null)).get("username").asText());
+        return new Person(bearer, read(send(get("/api/profile"), bearer, null)).get("username").asString());
     }
 
     private ResultActions send(MockHttpServletRequestBuilder request, String bearer, Object body) throws Exception {
@@ -87,7 +87,7 @@ class ProfileAssetsIntegrationTest {
         assertEquals(0, new BigDecimal("332000.50").compareTo(worth.get("owned").decimalValue()));
         assertEquals(0, new BigDecimal("251500.25").compareTo(worth.get("owed").decimalValue()));
         assertEquals(0, new BigDecimal("80500.25").compareTo(worth.get("netWorth").decimalValue()));
-        assertEquals("123 Main St, Houston, TX 77002", worth.get("assets").get(0).get("address").asText());
+        assertEquals("123 Main St, Houston, TX 77002", worth.get("assets").get(0).get("address").asString());
 
         send(post("/api/assets"), me.bearer, Map.of("type", "CASH", "name", "", "value", "-1"))
                 .andExpect(status().isBadRequest());
@@ -135,7 +135,7 @@ class ProfileAssetsIntegrationTest {
         Map<String, Object> condo = home();
         condo.put("homeType", "CONDO");
         JsonNode saved = read(send(post("/api/assets"), me.bearer, condo));
-        assertEquals("CONDO", saved.get("homeType").asText());
+        assertEquals("CONDO", saved.get("homeType").asString());
 
         when(valuations.isConfigured()).thenReturn(true);
         org.mockito.ArgumentCaptor<HomeValuationClient.Property> asked =
@@ -178,7 +178,7 @@ class ProfileAssetsIntegrationTest {
         assertEquals(0, new BigDecimal("345000.00").compareTo(result.get("estimate").decimalValue()));
         assertEquals(0, new BigDecimal("320000.00").compareTo(result.get("asset").get("value").decimalValue()),
                 "your own value stays until you choose the estimate");
-        assertEquals("123 Main St, Houston, TX 77002", result.get("matchedAddress").asText());
+        assertEquals("123 Main St, Houston, TX 77002", result.get("matchedAddress").asString());
 
         send(post("/api/assets/" + id + "/revalue"), me.bearer, null).andExpect(status().isTooManyRequests());
 
@@ -206,13 +206,13 @@ class ProfileAssetsIntegrationTest {
         send(post("/api/people/" + owner.username + "/follow"), fan.bearer, null).andExpect(status().isOk());
         JsonNode oneWay = read(send(get("/api/people/" + owner.username + "/showcase"), fan.bearer, null));
         assertFalse(oneWay.get("visible").asBoolean());
-        assertEquals("YOU_FOLLOW", oneWay.get("followStatus").asText());
+        assertEquals("YOU_FOLLOW", oneWay.get("followStatus").asString());
         assertNull(oneWay.get("assets"));
 
         send(post("/api/people/" + fan.username + "/follow"), owner.bearer, null).andExpect(status().isOk());
         JsonNode mutual = read(send(get("/api/people/" + owner.username + "/showcase"), fan.bearer, null));
         assertTrue(mutual.get("visible").asBoolean());
-        assertEquals("MUTUAL", mutual.get("followStatus").asText());
+        assertEquals("MUTUAL", mutual.get("followStatus").asString());
         assertEquals(1, mutual.get("assets").size(), "only the asset the owner shared");
         assertNull(mutual.get("assets").get(0).get("address"), "a shared home never shows where it is");
         assertNull(mutual.get("assets").get(0).get("loanBalance"));
@@ -227,7 +227,7 @@ class ProfileAssetsIntegrationTest {
         assertNull(after.get("posts"));
 
         JsonNode own = read(send(get("/api/people/" + owner.username + "/showcase"), owner.bearer, null));
-        assertEquals("SELF", own.get("followStatus").asText());
+        assertEquals("SELF", own.get("followStatus").asString());
         assertEquals(2, own.get("assets").size());
         assertTrue(own.get("privacy").get("netWorth").asBoolean());
     }
@@ -245,8 +245,8 @@ class ProfileAssetsIntegrationTest {
 
         JsonNode first = read(send(post("/api/assets/sync"), me.bearer, null).andExpect(status().isOk()));
         assertEquals(2, first.get("assets").size(), "the mortgage stays on the home's own page");
-        assertEquals("RETIREMENT", first.get("assets").get(0).get("type").asText());
-        assertEquals("PLAID", first.get("assets").get(0).get("source").asText());
+        assertEquals("RETIREMENT", first.get("assets").get(0).get("type").asString());
+        assertEquals("PLAID", first.get("assets").get(0).get("source").asString());
         assertEquals(0, new BigDecimal("14830.10").compareTo(first.get("netWorth").decimalValue()));
 
         when(banks.balances(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyBoolean())).thenReturn(java.util.List.of(
@@ -290,12 +290,12 @@ class ProfileAssetsIntegrationTest {
         send(post("/api/goals"), me.bearer, goal).andExpect(status().isBadRequest());
 
         JsonNode progress = read(send(get("/api/progress"), me.bearer, null).andExpect(status().isOk()));
-        assertEquals("Seedling", progress.get("level").get("name").asText());
-        assertEquals("dreamer", progress.get("badges").get(0).get("id").asText());
+        assertEquals("Seedling", progress.get("level").get("name").asString());
+        assertEquals("dreamer", progress.get("badges").get(0).get("id").asString());
 
         JsonNode own = read(send(get("/api/people/" + me.username + "/showcase"), me.bearer, null));
         assertEquals(1, own.get("goals").size());
-        assertEquals("Seedling", own.get("level").get("name").asText());
+        assertEquals("Seedling", own.get("level").get("name").asString());
 
         Person friend = signUp("Goal Friend");
         send(post("/api/people/" + me.username + "/follow"), friend.bearer, null).andExpect(status().isOk());
@@ -336,7 +336,7 @@ class ProfileAssetsIntegrationTest {
         eth.put("costBasis", "1200");
         JsonNode made = read(send(post("/api/assets"), me.bearer, eth).andExpect(status().isCreated()));
         assertEquals(0, new BigDecimal("1500.00").compareTo(made.get("value").decimalValue()));
-        assertEquals("ETH", made.get("coinSymbol").asText());
+        assertEquals("ETH", made.get("coinSymbol").asString());
 
         when(prices.usd(org.mockito.ArgumentMatchers.anyCollection())).thenReturn(Map.of("ethereum", new BigDecimal("4000")));
         JsonNode saved = read(send(get("/api/assets"), me.bearer, null));
@@ -370,7 +370,7 @@ class ProfileAssetsIntegrationTest {
         JsonNode made = read(send(post("/api/assets"), me.bearer, w).andExpect(status().isCreated()));
         assertEquals(0, new BigDecimal("4750.00").compareTo(made.get("value").decimalValue()), "unpriced coins don't count");
         assertEquals(3, made.get("holdings").size());
-        assertEquals("Ethereum", made.get("holdings").get(0).get("network").asText(), "biggest first");
+        assertEquals("Ethereum", made.get("holdings").get(0).get("network").asString(), "biggest first");
 
         when(wallets.read(WalletService.Chain.EVM, addr)).thenReturn(java.util.Optional.of(List.of(
                 new WalletService.Holding("ethereum", "ETH", "Ethereum", new BigDecimal("2")))));
@@ -397,8 +397,8 @@ class ProfileAssetsIntegrationTest {
         home.put("state", "tx");
         home.put("zip", "77002");
         JsonNode made = read(send(post("/api/assets"), me.bearer, home).andExpect(status().isCreated()));
-        assertEquals("123 Main St Apt 4, Houston, TX 77002", made.get("address").asText());
-        assertEquals("TX", made.get("state").asText());
+        assertEquals("123 Main St Apt 4, Houston, TX 77002", made.get("address").asString());
+        assertEquals("TX", made.get("state").asString());
         home.put("zip", "7700");
         send(post("/api/assets"), me.bearer, home).andExpect(status().isBadRequest());
         home.put("zip", "77002");
@@ -413,6 +413,6 @@ class ProfileAssetsIntegrationTest {
                 .andExpect(status().isBadRequest());
         JsonNode saved = read(send(put("/api/profile/photos"), me.bearer,
                 Map.of("backgroundUrl", "https://example.com/bg.jpg")).andExpect(status().isOk()));
-        assertEquals("https://example.com/bg.jpg", saved.get("backgroundUrl").asText());
+        assertEquals("https://example.com/bg.jpg", saved.get("backgroundUrl").asString());
     }
 }

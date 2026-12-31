@@ -1,6 +1,6 @@
 # ExpenseTracker API
 
-Spring Boot 3.5 (Java 17) REST API behind Ledgerly: expenses, budgets, bank import, net worth, goals, a deals community,
+Spring Boot 4.2 (Java 17) REST API behind Ledgerly: expenses, budgets, bank import, net worth, goals, a deals community,
 friends and messages, and an optional AI budgeting chat. People sign in with an email and password or with Google, and
 stay signed in through server-side sessions in HttpOnly cookies.
 

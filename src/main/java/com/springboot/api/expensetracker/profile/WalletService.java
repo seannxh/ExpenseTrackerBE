@@ -1,7 +1,7 @@
 package com.springboot.api.expensetracker.profile;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import org.springframework.boot.web.client.RestTemplateBuilder;
+import tools.jackson.databind.JsonNode;
+import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
@@ -134,7 +134,7 @@ public class WalletService {
     private final Map<String, Instant> failed = new ConcurrentHashMap<>();
 
     public WalletService(RestTemplateBuilder builder) {
-        this.http = builder.setConnectTimeout(Duration.ofSeconds(3)).setReadTimeout(Duration.ofSeconds(6)).build();
+        this.http = builder.connectTimeout(Duration.ofSeconds(3)).readTimeout(Duration.ofSeconds(6)).build();
     }
 
     /** What the address holds (coins with a zero amount left out), or empty when the chain couldn't be read. */
@@ -186,7 +186,7 @@ public class WalletService {
         for (String url : List.of("https://s1.ripple.com:51234/", "https://xrplcluster.com/")) {
             JsonNode r = post(url, body);
             if (r == null) continue;
-            if ("actNotFound".equals(r.path("result").path("error").asText())) return List.of();
+            if ("actNotFound".equals(r.path("result").path("error").asString(""))) return List.of();
             BigInteger drops = integer(r.path("result").path("account_data").path("Balance"));
             if (drops != null) return one(Chain.XRP, drops, 6);
         }
@@ -200,7 +200,7 @@ public class WalletService {
         JsonNode acct = r.path("data").get(0);
         List<Holding> out = new ArrayList<>(one(Chain.TRON, Optional.ofNullable(integer(acct.path("balance"))).orElse(BigInteger.ZERO), 6));
         for (JsonNode entry : acct.path("trc20")) {
-            entry.fields().forEachRemaining(f -> {
+            entry.properties().forEach(f -> {
                 Token t = TRC20.get(f.getKey());
                 BigInteger v = integer(f.getValue());
                 if (t != null && v != null) out.add(token(t, v, "Tron"));
@@ -229,7 +229,7 @@ public class WalletService {
             if (t != null) {
                 for (JsonNode acct : t.path("result").path("value")) {
                     JsonNode info = acct.path("account").path("data").path("parsed").path("info");
-                    Token tok = SPL.get(info.path("mint").asText());
+                    Token tok = SPL.get(info.path("mint").asString(""));
                     BigInteger raw = integer(info.path("tokenAmount").path("amount"));
                     if (tok != null && raw != null) out.add(token(tok, raw, "Solana"));
                 }
@@ -245,7 +245,7 @@ public class WalletService {
         for (Evm n : EVM_NETWORKS) {
             parts.add(CompletableFuture.supplyAsync(() -> {
                 for (String url : n.rpc()) {
-                    BigInteger wei = rpc(url, rpcBody("eth_getBalance", List.of(address, "latest")), r -> hex(r.path("result").asText(null)));
+                    BigInteger wei = rpc(url, rpcBody("eth_getBalance", List.of(address, "latest")), r -> hex(r.path("result").asString(null)));
                     if (wei != null) return List.of(new Holding(n.coinId(), n.symbol(), n.network(), scale(wei, 18)));
                 }
                 return null;
@@ -277,7 +277,7 @@ public class WalletService {
             List<Holding> out = new ArrayList<>();
             for (JsonNode n : r) {
                 int i = n.path("id").asInt(-1);
-                BigInteger v = hex(n.path("result").asText(null));
+                BigInteger v = hex(n.path("result").asString(null));
                 if (i >= 0 && i < ERC20.size() && v != null) out.add(token(ERC20.get(i), v, "Ethereum"));
             }
             return out;
@@ -314,7 +314,7 @@ public class WalletService {
     /** A whole number given as a JSON number or a numeric string, never negative. */
     static BigInteger integer(JsonNode n) {
         if (n == null || n.isMissingNode() || n.isNull()) return null;
-        String s = n.asText();
+        String s = n.asString("");
         return s.matches("^\\d{1,40}$") ? new BigInteger(s) : null;
     }
 

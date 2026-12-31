@@ -1,10 +1,10 @@
 package com.springboot.api.expensetracker.social;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
@@ -38,7 +38,7 @@ class MessagesWithoutKeyIntegrationTest {
         String bearer = "Bearer " + mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andReturn().getResponse().getCookie("session").getValue();
         String username = json.readTree(mvc.perform(get("/api/profile").header("Authorization", bearer))
-                .andReturn().getResponse().getContentAsString()).get("username").asText();
+                .andReturn().getResponse().getContentAsString()).get("username").asString();
         return new String[]{bearer, username};
     }
 
@@ -58,6 +58,6 @@ class MessagesWithoutKeyIntegrationTest {
 
         String error = mvc.perform(as(post("/api/messages"), a[0], Map.of("to", b[1], "body", "hi")))
                 .andExpect(status().isServiceUnavailable()).andReturn().getResponse().getContentAsString();
-        assertEquals("Messages aren't set up on this server yet.", json.readTree(error).get("message").asText());
+        assertEquals("Messages aren't set up on this server yet.", json.readTree(error).get("message").asString());
     }
 }

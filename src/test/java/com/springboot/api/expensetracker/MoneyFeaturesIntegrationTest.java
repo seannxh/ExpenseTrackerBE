@@ -1,7 +1,7 @@
 package com.springboot.api.expensetracker;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.agent.llm.ChatCompletion;
 import com.springboot.api.expensetracker.agent.llm.ChatCompletionClient;
 import com.springboot.api.expensetracker.agent.llm.ToolCall;
@@ -10,9 +10,9 @@ import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
@@ -39,7 +39,7 @@ class MoneyFeaturesIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired jakarta.persistence.EntityManagerFactory entityManagerFactory;
-    @MockBean ChatCompletionClient llm;
+    @MockitoBean ChatCompletionClient llm;
     private String bearer;
 
     @BeforeEach

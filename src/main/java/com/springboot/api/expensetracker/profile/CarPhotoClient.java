@@ -1,7 +1,7 @@
 package com.springboot.api.expensetracker.profile;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import org.springframework.boot.web.client.RestTemplateBuilder;
+import tools.jackson.databind.JsonNode;
+import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -23,12 +23,12 @@ public class CarPhotoClient {
     private final RestTemplate http;
 
     public CarPhotoClient(RestTemplateBuilder builder) {
-        this.http = builder.setConnectTimeout(Duration.ofSeconds(5)).setReadTimeout(Duration.ofSeconds(10)).build();
+        this.http = builder.connectTimeout(Duration.ofSeconds(5)).readTimeout(Duration.ofSeconds(10)).build();
     }
 
     /** An https link to an 800px-wide photo, or empty when nothing matches. */
     public Optional<String> find(String query) {
-        String url = UriComponentsBuilder.fromHttpUrl("https://commons.wikimedia.org/w/api.php")
+        String url = UriComponentsBuilder.fromUriString("https://commons.wikimedia.org/w/api.php")
                 .queryParam("action", "query").queryParam("format", "json").queryParam("generator", "search")
                 .queryParam("gsrsearch", "filetype:bitmap " + query).queryParam("gsrnamespace", 6)
                 .queryParam("gsrlimit", 1).queryParam("prop", "imageinfo").queryParam("iiprop", "url")
@@ -40,7 +40,7 @@ public class CarPhotoClient {
             JsonNode pages = http.exchange(url, HttpMethod.GET, new HttpEntity<>(headers), JsonNode.class)
                     .getBody().path("query").path("pages");
             for (JsonNode page : pages) {
-                String thumb = page.path("imageinfo").path(0).path("thumburl").asText("");
+                String thumb = page.path("imageinfo").path(0).path("thumburl").asString("");
                 if (thumb.startsWith("https://") && thumb.length() <= 255) {
                     return Optional.of(thumb);
                 }

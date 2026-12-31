@@ -1,10 +1,10 @@
 package com.springboot.api.expensetracker.community;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
@@ -73,8 +73,8 @@ class DealPostsIntegrationTest {
         long id = create(sean, deal("Dog food 2 for 1", "pets"));
 
         JsonNode one = read(send(get("/api/deals/" + id), sean, null).andExpect(status().isOk()));
-        assertEquals("Pets", one.get("category").asText());
-        assertTrue(one.get("authorUsername").asText().startsWith("sean_test"), "posts show the @username");
+        assertEquals("Pets", one.get("category").asString());
+        assertTrue(one.get("authorUsername").asString().startsWith("sean_test"), "posts show the @username");
         assertTrue(one.get("mine").asBoolean());
         assertEquals(0, one.get("score").asInt());
         assertFalse(one.toString().contains("@example.com"), "email must not leak");
@@ -82,7 +82,7 @@ class DealPostsIntegrationTest {
         JsonNode feed = read(send(get("/api/deals?category=" + cat), sean, null).andExpect(status().isOk()));
         boolean found = false;
         for (JsonNode p : feed.get("content")) {
-            assertEquals(cat, p.get("category").asText());
+            assertEquals(cat, p.get("category").asString());
             found |= p.get("id").asLong() == id;
         }
         assertTrue(found);
@@ -128,7 +128,7 @@ class DealPostsIntegrationTest {
         send(delete("/api/deals/" + id), other, null).andExpect(status().isNotFound());
 
         JsonNode edited = read(send(put("/api/deals/" + id), author, edit).andExpect(status().isOk()));
-        assertEquals("Gym promo, $0 joining fee", edited.get("title").asText());
+        assertEquals("Gym promo, $0 joining fee", edited.get("title").asString());
         assertFalse(edited.get("updatedAt").isNull());
 
         send(put("/api/deals/" + id + "/vote"), other, Map.of("value", 1)).andExpect(status().isOk());
@@ -176,7 +176,7 @@ class DealPostsIntegrationTest {
         }
         send(get("/api/deals/" + id), other, null).andExpect(status().isNotFound());
         send(put("/api/deals/" + id + "/vote"), other, Map.of("value", 1)).andExpect(status().isNotFound());
-        assertEquals("UNDER_REVIEW", read(send(get("/api/deals/" + id), author, null)).get("status").asText());
+        assertEquals("UNDER_REVIEW", read(send(get("/api/deals/" + id), author, null)).get("status").asString());
     }
 
     @Test
@@ -210,7 +210,7 @@ class DealPostsIntegrationTest {
         send(post("/api/deals/" + id + "/report"), signUp("Three"), Map.of("reason", "SPAM")).andExpect(status().isOk());
         assertEquals(DealStatus.UNDER_REVIEW, posts.findById(id).orElseThrow().getStatus());
         send(get("/api/deals/" + id), r1, null).andExpect(status().isNotFound());
-        assertEquals("UNDER_REVIEW", read(send(get("/api/deals/" + id), author, null)).get("status").asText());
+        assertEquals("UNDER_REVIEW", read(send(get("/api/deals/" + id), author, null)).get("status").asString());
 
         send(post("/api/deals/" + id + "/report"), r1, Map.of("reason", "NOT_A_REASON")).andExpect(status().isBadRequest());
         send(post("/api/deals/" + id + "/report"), r1, Map.of()).andExpect(status().isBadRequest());
@@ -239,7 +239,7 @@ class DealPostsIntegrationTest {
 
         JsonNode blocked = read(send(get("/api/deals/blocked"), me, null).andExpect(status().isOk()));
         assertEquals(1, blocked.size());
-        assertTrue(blocked.get(0).get("username").asText().startsWith("pete_pest"));
+        assertTrue(blocked.get(0).get("username").asString().startsWith("pete_pest"));
         long blockId = blocked.get(0).get("id").asLong();
 
         send(delete("/api/deals/blocked/" + blockId), pest, null).andExpect(status().isNotFound());
@@ -286,9 +286,9 @@ class DealPostsIntegrationTest {
 
         // A post that lands between pages doesn't push anything back into the next page.
         long late = create(author, deal("Late deal", "Emergency Fund"));
-        JsonNode second = read(send(get(base + first.get("nextCursor").asText()), reader, null).andExpect(status().isOk()));
+        JsonNode second = read(send(get(base + first.get("nextCursor").asString()), reader, null).andExpect(status().isOk()));
         assertEquals(java.util.List.of(made.get(2), made.get(1)), ids(second));
-        JsonNode third = read(send(get(base + second.get("nextCursor").asText()), reader, null).andExpect(status().isOk()));
+        JsonNode third = read(send(get(base + second.get("nextCursor").asString()), reader, null).andExpect(status().isOk()));
         assertEquals(java.util.List.of(made.get(0)), ids(third));
         assertTrue(third.get("last").asBoolean());
         assertTrue(third.get("nextCursor").isNull());
@@ -318,11 +318,11 @@ class DealPostsIntegrationTest {
         String base = "/api/deals?sort=top&category=Investments&size=2&cursor=";
         JsonNode p1 = read(send(get(base), author, null));
         assertEquals(java.util.List.of(b, a), ids(p1));
-        JsonNode p2 = read(send(get(base + p1.get("nextCursor").asText()), author, null));
+        JsonNode p2 = read(send(get(base + p1.get("nextCursor").asString()), author, null));
         assertEquals(java.util.List.of(c), ids(p2));
 
         // A cursor from one sort is refused by another, and junk is refused too.
-        send(get("/api/deals?sort=new&cursor=" + p1.get("nextCursor").asText()), author, null).andExpect(status().isBadRequest());
+        send(get("/api/deals?sort=new&cursor=" + p1.get("nextCursor").asString()), author, null).andExpect(status().isBadRequest());
         send(get("/api/deals?cursor=not-a-cursor"), author, null).andExpect(status().isBadRequest());
 
         String saver = voters.get(1);
@@ -331,7 +331,7 @@ class DealPostsIntegrationTest {
         }
         JsonNode s1 = read(send(get("/api/deals/saved?size=2&cursor="), saver, null).andExpect(status().isOk()));
         assertEquals(java.util.List.of(c, b), ids(s1));
-        JsonNode s2 = read(send(get("/api/deals/saved?size=2&cursor=" + s1.get("nextCursor").asText()), saver, null));
+        JsonNode s2 = read(send(get("/api/deals/saved?size=2&cursor=" + s1.get("nextCursor").asString()), saver, null));
         assertEquals(java.util.List.of(a), ids(s2));
         assertTrue(s2.get("last").asBoolean());
         JsonNode byNumber = read(send(get("/api/deals/saved?size=2&page=1"), saver, null));

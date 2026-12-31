@@ -1,7 +1,7 @@
 package com.springboot.api.expensetracker.community;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.agent.llm.ChatCompletion;
 import com.springboot.api.expensetracker.agent.llm.ChatCompletionClient;
 import com.springboot.api.expensetracker.agent.llm.LlmException;
@@ -9,9 +9,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ActiveProfiles;
@@ -41,7 +41,7 @@ class SlowModerationIntegrationTest {
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
-    @MockBean ChatCompletionClient llm;
+    @MockitoBean ChatCompletionClient llm;
 
     private final ExecutorService people = Executors.newCachedThreadPool();
     /** One permit per check that has started, and one per check that may answer. */
@@ -132,7 +132,7 @@ class SlowModerationIntegrationTest {
 
         answers.release(6);
         for (Future<MockHttpServletResponse> w : waiting) {
-            assertEquals("VISIBLE", read(w.get(10, TimeUnit.SECONDS)).get("status").asText());
+            assertEquals("VISIBLE", read(w.get(10, TimeUnit.SECONDS)).get("status").asString());
         }
         assertTrue(inFeed(reader, "Slow cheese"));
     }
@@ -145,10 +145,10 @@ class SlowModerationIntegrationTest {
         slow = true;
         var edit = later(put("/api/deals/" + id), author, deal("New words"));
         waitForChecks(1);
-        assertEquals("Old words", read(send(get("/api/deals/" + id), reader, null)).get("title").asText());
+        assertEquals("Old words", read(send(get("/api/deals/" + id), reader, null)).get("title").asString());
         answers.release();
         read(edit.get(10, TimeUnit.SECONDS));
-        assertEquals("New words", read(send(get("/api/deals/" + id), reader, null)).get("title").asText());
+        assertEquals("New words", read(send(get("/api/deals/" + id), reader, null)).get("title").asString());
     }
 
     @Test
@@ -167,7 +167,7 @@ class SlowModerationIntegrationTest {
         answers.release(2);
         assertEquals(404, first.get(10, TimeUnit.SECONDS).getStatus());
         assertEquals(409, second.get(10, TimeUnit.SECONDS).getStatus());
-        assertEquals("UNDER_REVIEW", read(send(get("/api/deals/" + reported), author, null)).get("status").asText());
+        assertEquals("UNDER_REVIEW", read(send(get("/api/deals/" + reported), author, null)).get("status").asString());
     }
 
     @Test
@@ -209,7 +209,7 @@ class SlowModerationIntegrationTest {
     void aCheckThatFailsHoldsThePostForAReviewer() throws Exception {
         broken = true;
         String author = signUp("Sol");
-        assertEquals("UNDER_REVIEW", read(send(post("/api/deals"), author, deal("Unchecked tea"))).get("status").asText());
+        assertEquals("UNDER_REVIEW", read(send(post("/api/deals"), author, deal("Unchecked tea"))).get("status").asString());
         assertFalse(inFeed(signUp("Tess"), "Unchecked tea"));
     }
 }

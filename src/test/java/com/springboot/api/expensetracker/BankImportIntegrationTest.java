@@ -1,6 +1,6 @@
 package com.springboot.api.expensetracker;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.bank.BankConnection;
 import com.springboot.api.expensetracker.bank.BankConnectionRepository;
 import com.springboot.api.expensetracker.bank.BankService;
@@ -11,9 +11,9 @@ import com.springboot.api.expensetracker.bank.PlaidException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -46,7 +46,7 @@ class BankImportIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired BankConnectionRepository connections;
     @Autowired BankService bankService;
-    @MockBean PlaidClient plaid;
+    @MockitoBean PlaidClient plaid;
     private String bearer;
     private String access;
     private String prefix;

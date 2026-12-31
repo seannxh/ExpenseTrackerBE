@@ -1,7 +1,7 @@
 package com.springboot.api.expensetracker.community;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.agent.llm.ChatCompletion;
 import com.springboot.api.expensetracker.agent.llm.ChatCompletionClient;
 import org.slf4j.Logger;
@@ -84,12 +84,12 @@ public class ModerationAgent {
             int start = text.indexOf('{');
             int end = text.lastIndexOf('}');
             JsonNode node = json.readTree(text.substring(start, end + 1));
-            ModerationVerdict verdict = ModerationVerdict.valueOf(node.path("verdict").asText().toUpperCase(Locale.ROOT));
-            String rule = node.path("rule").asText("none").toLowerCase(Locale.ROOT);
+            ModerationVerdict verdict = ModerationVerdict.valueOf(node.path("verdict").asString("").toUpperCase(Locale.ROOT));
+            String rule = node.path("rule").asString("none").toLowerCase(Locale.ROOT);
             if (!RULES.contains(rule)) {
                 rule = "none";
             }
-            String reason = node.path("reason").asText("");
+            String reason = node.path("reason").asString("");
             if (reason.length() > 300) {
                 reason = reason.substring(0, 300);
             }

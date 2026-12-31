@@ -1,7 +1,7 @@
 package com.springboot.api.expensetracker.agent;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.agent.llm.ChatCompletion;
 import com.springboot.api.expensetracker.agent.llm.ChatCompletionClient;
 import com.springboot.api.expensetracker.agent.llm.ToolCall;
@@ -10,9 +10,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -39,8 +39,8 @@ class ChatAgentIntegrationTest {
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
-    @MockBean ChatCompletionClient llm;
-    @MockBean EmailSender emailSender;
+    @MockitoBean ChatCompletionClient llm;
+    @MockitoBean EmailSender emailSender;
 
     private String bearer;
 
@@ -88,8 +88,8 @@ class ChatAgentIntegrationTest {
 
         JsonNode reply = chat("{\"message\":\"I spent 12.50 at Chipotle on December 20, 2026\"}");
 
-        assertEquals("Dining Out", reply.at("/pendingExpense/category").asText());
-        assertEquals("2026-12-20", reply.at("/pendingExpense/date").asText());
+        assertEquals("Dining Out", reply.at("/pendingExpense/category").asString());
+        assertEquals("2026-12-20", reply.at("/pendingExpense/date").asString());
         assertEquals(0, expenseCount(), "the agent must not persist anything on its own");
 
         // The user taps Confirm: the frontend posts the draft to the normal create endpoint.
@@ -112,7 +112,7 @@ class ChatAgentIntegrationTest {
                 answer("You spent $40.00 in December, all on groceries."));
 
         JsonNode reply = chat("{\"message\":\"How much did I spend in December 2026?\"}");
-        assertEquals("You spent $40.00 in December, all on groceries.", reply.get("response").asText());
+        assertEquals("You spent $40.00 in December, all on groceries.", reply.get("response").asString());
         assertEquals(1, reply.get("citedExpenseIds").size());
 
         ArgumentCaptor<List<Map<String, Object>>> conversation = ArgumentCaptor.forClass(List.class);
