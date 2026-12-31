@@ -1,8 +1,11 @@
 # ExpenseTracker API
 
-Spring Boot 3.5 (Java 17) REST API for personal expense tracking: server-side sessions in HttpOnly cookies (2-hour session ID, 30-day rotating refresh ID), Google login,
-per-user expenses, a dashboard summary, CSV export and an optional OpenAI budgeting chat. MySQL (Amazon RDS) in
-production, deployed to AWS Elastic Beanstalk by `.github/workflows/deploy.yml` on push to `main`.
+Spring Boot 3.5 (Java 17) REST API behind Ledgerly: expenses, budgets, bank import, net worth, goals, a deals community,
+friends and messages, and an optional AI budgeting chat. People sign in with an email and password or with Google, and
+stay signed in through server-side sessions in HttpOnly cookies.
+
+It runs on Render from the `deploy/render` branch, with a MySQL-compatible database (see [DEPLOY.md](DEPLOY.md)). The
+schema is managed by Flyway.
 
 All endpoints live under the **`/api`** prefix (the frontend's `VITE_API_URL` already ends in `/api`).
 Interactive docs: `/swagger-ui/index.html`. Health check: `GET /actuator/health` (and `GET /`).
@@ -19,33 +22,42 @@ Every error has the same JSON body (no stack traces, no internals):
 ```
 
 `message` is the human-readable text to show users; `fieldErrors` is `{}` unless it is a validation error.
-Status codes: 400 validation, 401 bad/missing token or credentials, 404 not found (including other users' data),
-409 email already registered, 429 rate-limited or account temporarily locked.
+Status codes: 400 validation, 401 not signed in or wrong credentials, 404 not found (including other users' data),
+403 a missing CSRF token, 409 email already registered, 429 rate-limited or account temporarily locked.
 
 ## Auth endpoints
 
-Public unless noted. Protected endpoints need `Authorization: Bearer <accessToken>`.
+Signing in sets two HttpOnly cookies: `session` (a random ID sent with every call, 2 hours) and `refresh` (30 days, used
+only to get a new pair). Page scripts can't read them, and the response body says only who signed in. The database keeps
+SHA-256 hashes of both IDs, so a session can be ended on the server at once.
+
+A request that changes something and carries the session cookie also needs the CSRF token: copy the `XSRF-TOKEN` cookie
+into an `X-XSRF-TOKEN` header. A client that can't keep cookies can send `Authorization: Bearer <session ID>` instead,
+which needs no CSRF token.
 
 | Method | Path | Body | Success response |
 |---|---|---|---|
-| POST | `/auth/signup` | `{name, email, password}` | `{token, accessToken, refreshToken}` |
-| POST | `/auth/login` | `{email, password}` | `{token, accessToken, refreshToken}` |
-| POST | `/auth/refresh` | `{refreshToken}` | `{token, accessToken, refreshToken}` (same refresh token echoed back) |
-| POST | `/auth/logout` | `{refreshToken?, allDevices?}` | `{message}`. Revokes that refresh token; `allDevices:true` plus a bearer token revokes every session |
-| GET | `/auth/me` (protected) | | `{id, name, email, avatarUrl, oauthUser, createdAt, monthlyTakeHome}` (`monthlyTakeHome` is a number or `null`) |
-| PUT | `/auth/update` (protected) | `{name?, password?, currentPassword?, monthlyTakeHome?}` | `{message}`. Changing `password` requires `currentPassword`. `monthlyTakeHome`: 0 to 10,000,000 with at most 2 decimals; `0` or `null` clears it; omit to leave unchanged; needs no `currentPassword` |
-| POST | `/auth/change-password` (protected) | `{currentPassword, newPassword}` | `{message}`. Signs out all other sessions |
+| POST | `/auth/signup` | `{name, email, password}` | `{email}` and the two cookies |
+| POST | `/auth/login` | `{email, password}` | `{email}` and the two cookies |
+| POST | `/auth/refresh` | none, or `{refreshToken}` without cookies | `{email}` and two new cookies. The old refresh ID stops working |
+| POST | `/auth/logout` | `{refreshToken?, allDevices?}` | `{message}`. Ends this session; `allDevices:true` while signed in ends every session |
+| GET | `/auth/csrf` | | `{headerName}` and the `XSRF-TOKEN` cookie |
+| GET | `/auth/me` (protected) | | `{id, name, email, avatarUrl, oauthUser, createdAt, monthlyTakeHome, subscriptionAlerts, emailVerified, theme}` (`monthlyTakeHome` is a number or `null`) |
+| PUT | `/auth/update` (protected) | `{name?, password?, currentPassword?, monthlyTakeHome?, subscriptionAlerts?, theme?}` | `{message}`. Changing `password` requires `currentPassword`. `monthlyTakeHome`: 0 to 10,000,000 with at most 2 decimals; `0` or `null` clears it; omit to leave unchanged. `theme` is `light` or `dark` |
+| POST | `/auth/change-password` (protected) | `{currentPassword, newPassword}` | `{message}`. Ends every session, this one included |
 | POST | `/auth/forgot-password` | `{email}` | always `{message}` (never reveals whether the email exists) |
-| POST | `/auth/reset-password` | `{token, newPassword}` | `{message}`. Token is single-use and expires (default 30 min) |
-| DELETE | `/auth/delete` (protected) | | `"User deleted"`. Also deletes the user's expenses |
-| GET | `/oauth2/authorization/google` | | Redirects to Google, then to `FRONTEND_URL + /oauth2/success#token=...&accessToken=...&refreshToken=...` (or `/login?error=oauth` on failure) |
+| POST | `/auth/reset-password` | `{token, newPassword}` | `{message}`. The token is single-use and expires (default 30 min). Ends every session |
+| DELETE | `/auth/delete` (protected) | | `"User deleted"`. Also deletes what the user saved and disconnects their banks |
+| GET | `/oauth2/authorization/google` | | Redirects to Google, then to `FRONTEND_URL + /oauth2/success#code=...` (or `/login?error=oauth` on failure) |
+| POST | `/auth/oauth/exchange` | `{code}` | `{email}` and the two cookies. The code works once, for one minute |
 
 Passwords: 8-72 characters with at least one digit and one uppercase letter, stored as BCrypt hashes.
-Emails are trimmed and lowercased; they are unique. Access tokens last 2 hours, refresh tokens 7 days; refresh
-tokens are stored hashed server-side so they can be revoked. A refresh token cannot be used as an access token.
+Emails are trimmed and lowercased; they are unique. A swapped refresh ID that comes back after five minutes means someone
+copied it, so every session of that user ends.
 
 Brute-force protection: 5 consecutive failed logins lock the account for 15 minutes (429), and login/signup/
-forgot/reset/refresh/chat are rate limited (429 with `Retry-After`).
+forgot/reset/refresh, chat, receipt scans, bank syncs, deal posts, friend requests and messages are rate limited (429 with
+`Retry-After`).
 
 ## Expense endpoints (all protected, always scoped to the signed-in user)
 
@@ -84,6 +96,18 @@ supported categories (case-insensitive input is normalised, e.g. `food` becomes 
 
 `previousPeriod` is the equally long period right before the range; `changePercent` is `null` when it had no
 spending. Months without spending appear with `total: 0`. Ranges are limited to ~10 years.
+
+## The other endpoints
+
+Swagger (`/swagger-ui/index.html`) lists every endpoint with its body. All of these need a session.
+
+| Under | For |
+|---|---|
+| `/assets`, `/crypto` | Net worth: savings, cars, homes, crypto, loans and linked accounts, with their history |
+| `/goals`, `/progress` | Savings goals and levels |
+| `/deals` | The deals community: posts, votes, comments, reports and the review queue |
+| `/profile`, `/people`, `/friends`, `/messages` | Profiles, follows, friends and encrypted messages |
+| `/alerts/subscriptions` | Charges that are likely in the next month |
 
 ## Chat (AI expense agent)
 
@@ -138,16 +162,16 @@ Required in production:
 
 | Variable | Purpose |
 |---|---|
-| `DB_USERNAME`, `DB_PASSWORD` | MySQL credentials |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | Google OAuth2 (`https://<api-host>/login/oauth2/code/google`) |
-| `CORS_ALLOWED_ORIGINS` | Comma-separated exact origins of your deployed frontend(s). Defaults: `http://localhost:3000`, `http://localhost:5173` (and 127.0.0.1 variants) plus the original S3 site |
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | The database: JDBC URL (default `jdbc:mysql://localhost:3306/expensetracker`) and login |
+| `CORS_ALLOWED_ORIGINS` | Comma-separated exact origins of your deployed frontend(s). Defaults: `http://localhost:3000`, `http://localhost:5173` (and 127.0.0.1 variants) |
 | `FRONTEND_URL` | Frontend base URL used for Google redirect and password-reset links (default `http://localhost:5173`) |
 
 Optional:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `DB_URL` | the existing RDS URL | JDBC URL |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `not-configured` | Google sign-in. Fails at Google until both are set |
+| `GOOGLE_REDIRECT_URI` | this server + `/login/oauth2/code/google` | Must match the URI allowed in Google Cloud Console |
 | `OPENAI_API_KEY` | empty | Enables `/chat` (without it chat says it is not configured) |
 | `OPENAI_MODEL` | `gpt-4o-mini` | Model used by the chat agent (must support tool calling, and images for receipt scanning) |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Any OpenAI-compatible endpoint |
@@ -162,6 +186,7 @@ Optional:
 | `MAX_FAILED_LOGINS` / `LOCKOUT_MINUTES` / `RESET_TOKEN_MINUTES` | `5` / `15` / `30` | Auth hardening |
 | `RATE_LIMIT_AUTH_PER_MINUTE` / `RATE_LIMIT_RESET_PER_MINUTE` / `RATE_LIMIT_CHAT_PER_MINUTE` | `10` / `5` / `20` | Login and reset count per client IP, chat counts per user |
 | `TRUSTED_PUBLIC_PROXIES` | `0` | How many public proxies (such as a CDN) add themselves to `X-Forwarded-For` in front of the host. Too low means clients share a limit; too high would let them spoof their address |
+| `RATE_LIMIT_STORE` | `database` | `database` shares the counts between servers; `memory` counts per server |
 | `APP_MAIL_PROVIDER` | `log` | `log` only logs that a mail would be sent; `brevo` and `smtp` send for real |
 | `BREVO_API_KEY` | | Needed when `APP_MAIL_PROVIDER=brevo` |
 | `APP_MAIL_LOG_BODY` | `false` | Local dev only: also log the email body (contains the reset link) |
@@ -169,15 +194,21 @@ Optional:
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | | SMTP settings when `APP_MAIL_PROVIDER=smtp` |
 | `RESET_EMAILS_PER_HOUR` | `3` | Reset emails one account can be sent in an hour |
 | `APP_ALERTS_EMAILS_ENABLED` | `false` | Email people before a subscription renews |
+| `APP_SCHEDULING_ENABLED` | `true` | The daily jobs. Set `false` on a second server |
+| `RENTCAST_API_KEY` | empty | Home value estimates |
+| `COINGECKO_API_KEY` | empty | Optional; raises the limit on crypto prices |
+| `COMMUNITY_REVIEWER_EMAILS` | empty | Who can open the deals review queue, comma separated |
 | `SWAGGER_ENABLED` | `true` | Set `false` to hide Swagger in production |
 
-New tables (`refresh_tokens`, `password_reset_tokens`, `budgets`, `bank_connections`) and user columns are created automatically by
-`spring.jpa.hibernate.ddl-auto=update`.
+Flyway creates and changes the tables from `src/main/resources/db/migration`, and the app won't start if a table doesn't
+match its entity (`ddl-auto=validate`). See "Changing the schema" in DEPLOY.md.
 
 ## Running locally
 
+Needs Java 17 and a MySQL database named `expensetracker`.
+
 ```bash
-export DB_USERNAME=... DB_PASSWORD=... GOOGLE_CLIENT_ID=... GOOGLE_CLIENT_SECRET=... GOOGLE_REDIRECT_URI=http://localhost:5000/login/oauth2/code/google
+export DB_URL=jdbc:mysql://localhost:3306/expensetracker DB_USERNAME=... DB_PASSWORD=...
 export APP_MAIL_LOG_BODY=true   # prints reset links in the console
 ./mvnw spring-boot:run
 ```
@@ -190,4 +221,4 @@ export APP_MAIL_LOG_BODY=true   # prints reset links in the console
 
 Integration tests run the real security filter chain against in-memory H2 (no MySQL needed): signup/login,
 lockout, refresh and logout, password change/reset, cross-user access, validation, pagination, dashboard, CSV,
-CORS and rate limiting.
+CORS and rate limiting. `FlywayMigrationTest` runs the real migrations. GitHub runs them all on every pull request.

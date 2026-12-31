@@ -11,7 +11,6 @@ Render has no free MySQL. Use any MySQL-compatible database you can reach over t
 
 - **Free MySQL-compatible hosts** (for example TiDB Cloud Serverless or Aiven): create a database named `expensetracker`
   and copy its host, port, username and password.
-- **Your existing AWS RDS**: works, but it must accept outside connections, which is less secure. Prefer a new database.
 
 Build the JDBC URL as `jdbc:mysql://<host>:<port>/expensetracker?sslMode=REQUIRED` (managed hosts usually require TLS).
 Tables are created on first start by the Flyway migrations in `src/main/resources/db/migration`.
@@ -89,13 +88,17 @@ Do this if `MESSAGE_KEY` or `BANK_TOKEN_KEY` may have leaked. Nobody loses a mes
 If a bank key leaked together with a copy of the database, also have people disconnect and link their banks again, since
 the bank tokens themselves are then known. Old database backups still need the old key.
 
-## Old AWS pipeline
-`.github/workflows/deploy.yml` still deploys to Elastic Beanstalk on every push to `main`. If you move to Render,
-delete or disable that workflow so it doesn't keep failing or deploying a second copy.
+## Releasing
+Render deploys the `deploy/render` branch, so merging to `main` alone doesn't release anything:
+`git push origin main:deploy/render`.
+
+`.github/workflows/deploy.yml` is the old AWS Elastic Beanstalk pipeline. It is switched off in the Actions tab and nothing
+runs there any more. `Procfile` belongs to it too.
 
 ## Keeping the free service awake
 A free service sleeps after 15 minutes without traffic. `.github/workflows/keep-awake.yml` pings
-`/actuator/health` every 10 minutes so the first visitor doesn't wait for it to start. To turn it on, add a repository
+`/actuator/health` so the first visitor waits less often. It asks for every 10 minutes, but GitHub runs it only every few
+hours here, so the server still sleeps and nothing may depend on it. It is off. To turn it on, add a repository
 variable named `RENDER_HEALTH_URL` (Settings → Secrets and variables → Actions → Variables) set to
 `https://<your-service>.onrender.com/actuator/health`. Render's free plan doesn't forbid this, and one always-on service
 fits inside the 750 free instance hours a workspace gets each month (a month has at most 744 hours).

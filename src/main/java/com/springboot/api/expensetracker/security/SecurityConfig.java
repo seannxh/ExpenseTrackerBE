@@ -169,7 +169,7 @@ public class SecurityConfig {
 
     private static final Set<String> SAFE_METHODS = Set.of("GET", "HEAD", "OPTIONS", "TRACE");
 
-    /** Refresh is called quietly by the frontend whenever an access token expires, so it gets more room than login. */
+    /** Refresh is called quietly by the frontend whenever a session expires, so it gets more room than login. */
     private static final int REFRESH_LIMIT_MULTIPLIER = 3;
 
     /** Requests allowed per minute for each limited path. Every path gets its own counter. */

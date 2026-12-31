@@ -29,7 +29,7 @@ public class ChatAIController {
      */
     @PostMapping
     public ResponseEntity<ChatResponse> chat(@Valid @RequestBody ChatRequest request, Authentication authentication) {
-        // The user always comes from the verified JWT, never from the request body or the model.
+        // The user always comes from the signed-in session, never from the request body or the model.
         return ResponseEntity.ok(chatAiService.chat(request.getMessage(), request.getHistory(),
                 request.getTimezone(), authentication.getName()));
     }
