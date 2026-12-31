@@ -13,7 +13,10 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.RoundingMode;
 import java.net.URI;
@@ -29,6 +32,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -36,6 +40,11 @@ import java.util.stream.Collectors;
  * The deals community: posts, votes, replies, photos, reports and blocks. Anyone signed in can read and post; only the
  * author can edit or delete. The moderation agent checks every new or edited post and reply; enough reports hide an
  * item for review; blocking someone hides their posts and replies from you. Reviewers work in {@link ReviewService}.
+ *
+ * <p>The moderation check can take many seconds, so it runs before anything is saved and with no transaction open: a
+ * slow check never holds a database connection. Nothing is stored until it answers, so an unchecked post is never
+ * there to be seen, and if the server stops midway the author simply posts again. If the check itself fails, the item
+ * is saved as held for a reviewer.
  */
 @Service
 @Transactional
@@ -66,23 +75,27 @@ public class DealService {
     private final FriendService friends;
     private final int reportHideThreshold;
     private final Clock clock;
+    private final TransactionTemplate transaction;
+    /** Replies being checked right now, per author. They count toward the limit, though they aren't saved yet. */
+    private final Map<Long, Integer> repliesInCheck = new ConcurrentHashMap<>();
 
     @Autowired
     public DealService(DealPostRepository posts, DealVoteRepository votes, DealReportRepository reports,
                        UserBlockRepository blocks, DealCommentRepository comments,
                        DealCommentReportRepository commentReports, DealImageRepository images,
                        DealSaveRepository saves, ModerationDecisionRepository decisions, ModerationAgent moderator, UserRepository users,
-                       ProfileService profiles, FriendService friends,
+                       ProfileService profiles, FriendService friends, PlatformTransactionManager transactions,
                        @Value("${app.community.report-hide-threshold:" + DEFAULT_REPORT_HIDE_THRESHOLD + "}") int reportHideThreshold) {
         this(posts, votes, reports, blocks, comments, commentReports, images, saves, decisions, moderator, users,
-                profiles, friends, reportHideThreshold, Clock.systemUTC());
+                profiles, friends, transactions, reportHideThreshold, Clock.systemUTC());
     }
 
     DealService(DealPostRepository posts, DealVoteRepository votes, DealReportRepository reports,
                 UserBlockRepository blocks, DealCommentRepository comments, DealCommentReportRepository commentReports,
                 DealImageRepository images, DealSaveRepository saves, ModerationDecisionRepository decisions,
                 ModerationAgent moderator,
-                UserRepository users, ProfileService profiles, FriendService friends, int reportHideThreshold, Clock clock) {
+                UserRepository users, ProfileService profiles, FriendService friends,
+                PlatformTransactionManager transactions, int reportHideThreshold, Clock clock) {
         this.posts = posts;
         this.votes = votes;
         this.reports = reports;
@@ -98,6 +111,7 @@ public class DealService {
         this.friends = friends;
         this.reportHideThreshold = Math.max(1, reportHideThreshold);
         this.clock = clock;
+        this.transaction = new TransactionTemplate(transactions);
     }
 
     // ---------------------------------------------------------------- posts
@@ -264,28 +278,38 @@ public class DealService {
         return toResponses(List.of(findReadable(id, me)), me).get(0);
     }
 
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public DealPostResponse create(DealPostRequest request, String email) {
-        UserModel me = requireUser(email);
-        DealPost post = new DealPost();
-        post.setAuthorId(me.getId());
-        apply(post, request);
-        post.setCreatedAt(now());
-        posts.saveAndFlush(post);
-        moderate(post);
-        return toResponses(List.of(post), me).get(0);
+        requireUser(email);
+        ModerationAgent.Result check = check(request);
+        return transaction.execute(tx -> {
+            UserModel me = requireUser(email);
+            DealPost post = new DealPost();
+            post.setAuthorId(me.getId());
+            post.setCreatedAt(now());
+            return save(post, request, check, me);
+        });
     }
 
+    /** The old version stays up while the new one is checked. */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public DealPostResponse update(Long id, DealPostRequest request, String email) {
-        UserModel me = requireUser(email);
+        findEditable(id, requireUser(email));
+        ModerationAgent.Result check = check(request);
+        return transaction.execute(tx -> {
+            UserModel me = requireUser(email);
+            DealPost post = findEditable(id, me); // it may have been deleted or reported meanwhile
+            post.setUpdatedAt(Instant.now(clock));
+            return save(post, request, check, me);
+        });
+    }
+
+    private DealPost findEditable(Long id, UserModel me) {
         DealPost post = findOwned(id, me);
         if (post.getStatus() != DealStatus.VISIBLE) {
             throw ApiException.conflict("This deal is under review, so it can't be edited right now.");
         }
-        apply(post, request);
-        post.setUpdatedAt(Instant.now(clock));
-        posts.saveAndFlush(post);
-        moderate(post);
-        return toResponses(List.of(post), me).get(0);
+        return post;
     }
 
     public void delete(Long id, String email) {
@@ -393,34 +417,62 @@ public class DealService {
         return thread.stream().map(c -> toResponse(c, authors.getOrDefault(c.getAuthorId(), ProfileService.UNKNOWN), me)).toList();
     }
 
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public CommentResponse addComment(Long postId, CommentRequest request, String email) {
+        Long authorId = requireUser(email).getId();
+        String body = request.body().trim();
+        repliesInCheck.merge(authorId, 1, Integer::sum);
+        try {
+            String title = transaction.execute(tx -> {
+                UserModel me = requireUser(email);
+                DealPost post = findOthersVisible(postId, me);
+                requireReplyAllowance(authorId, repliesInCheck.getOrDefault(authorId, 1));
+                threadOf(request.parentId(), post);
+                return post.getTitle();
+            });
+            ModerationAgent.Result check = moderator.review("reply", Map.of("deal_title", title, "reply", body));
+            return transaction.execute(tx -> saveReply(postId, request.parentId(), body, check, email));
+        } finally {
+            repliesInCheck.computeIfPresent(authorId, (id, n) -> n > 1 ? n - 1 : null);
+        }
+    }
+
+    /** Looks everything up again: the post or the reply being answered may have gone while the check ran. */
+    private CommentResponse saveReply(Long postId, Long parentId, String body, ModerationAgent.Result check, String email) {
         UserModel me = requireUser(email);
         DealPost post = findOthersVisible(postId, me);
-        Instant now = Instant.now(clock);
-        if (comments.countByAuthorIdAndCreatedAtAfter(me.getId(), now.minus(Duration.ofMinutes(1))) >= MAX_COMMENTS_PER_MINUTE) {
-            throw ApiException.tooManyRequests("You're replying very fast. Please wait a minute.");
-        }
-        Long parentId = request.parentId();
-        if (parentId != null) {
-            DealComment parent = comments.findById(parentId)
-                    .filter(x -> x.getPostId().equals(post.getId()) && x.getStatus() == DealStatus.VISIBLE)
-                    .orElseThrow(() -> ApiException.notFound("Reply not found"));
-            // One level deep: answering a reply joins that reply's thread.
-            parentId = parent.getParentId() != null ? parent.getParentId() : parent.getId();
-        }
+        requireReplyAllowance(me.getId(), 1);
         DealComment c = new DealComment();
         c.setPostId(post.getId());
-        c.setParentId(parentId);
+        c.setParentId(threadOf(parentId, post));
         c.setAuthorId(me.getId());
-        c.setBody(request.body().trim());
-        c.setCreatedAt(now);
+        c.setBody(body);
+        c.setCreatedAt(Instant.now(clock));
+        c.setStatus(statusFor(check.verdict()));
         comments.saveAndFlush(c);
-        ModerationAgent.Result r = moderator.review("reply", Map.of("deal_title", post.getTitle(), "reply", c.getBody()));
-        apply(c, r);
+        record(ModerationDecision.TargetType.COMMENT, c.getId(), check);
         if (c.getStatus() == DealStatus.VISIBLE) {
             posts.addToCommentCount(post.getId(), 1);
         }
         return toResponse(c, profiles.profileOf(me).getUsername(), me);
+    }
+
+    private void requireReplyAllowance(Long authorId, int more) {
+        Instant minuteAgo = Instant.now(clock).minus(Duration.ofMinutes(1));
+        if (comments.countByAuthorIdAndCreatedAtAfter(authorId, minuteAgo) + more > MAX_COMMENTS_PER_MINUTE) {
+            throw ApiException.tooManyRequests("You're replying very fast. Please wait a minute.");
+        }
+    }
+
+    /** One level deep: answering a reply joins that reply's thread. */
+    private Long threadOf(Long parentId, DealPost post) {
+        if (parentId == null) {
+            return null;
+        }
+        DealComment parent = comments.findById(parentId)
+                .filter(x -> x.getPostId().equals(post.getId()) && x.getStatus() == DealStatus.VISIBLE)
+                .orElseThrow(() -> ApiException.notFound("Reply not found"));
+        return parent.getParentId() != null ? parent.getParentId() : parent.getId();
     }
 
     public void deleteComment(Long commentId, String email) {
@@ -579,30 +631,33 @@ public class DealService {
 
     // ---------------------------------------------------------------- helpers
 
-    private void moderate(DealPost post) {
+    /** Validates the text and asks the moderation agent about it. Touches no database: this is the slow part. */
+    private ModerationAgent.Result check(DealPostRequest request) {
+        DealPost post = new DealPost();
+        apply(post, request);
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("title", post.getTitle());
         fields.put("details", post.getBody() == null ? "" : post.getBody());
         fields.put("store", post.getStore());
         fields.put("link", post.getUrl() == null ? "" : post.getUrl());
         fields.put("video_link", post.getVideoUrl() == null ? "" : post.getVideoUrl());
-        ModerationAgent.Result r = moderator.review("deal post", fields);
-        if (r.fromModel()) {
-            record(ModerationDecision.TargetType.POST, post.getId(), r);
-        }
-        post.setStatus(statusFor(r.verdict()));
+        return moderator.review("deal post", fields);
+    }
+
+    /** Saves the same text that was checked, with the status the check gave it. */
+    private DealPostResponse save(DealPost post, DealPostRequest request, ModerationAgent.Result check, UserModel me) {
+        apply(post, request);
+        post.setStatus(statusFor(check.verdict()));
         posts.saveAndFlush(post);
+        record(ModerationDecision.TargetType.POST, post.getId(), check);
+        return toResponses(List.of(post), me).get(0);
     }
 
-    private void apply(DealComment c, ModerationAgent.Result r) {
-        if (r.fromModel()) {
-            record(ModerationDecision.TargetType.COMMENT, c.getId(), r);
-        }
-        c.setStatus(statusFor(r.verdict()));
-        comments.saveAndFlush(c);
-    }
-
+    /** Keeps what the agent decided, for the review queue. Nothing to keep when no agent ran. */
     private void record(ModerationDecision.TargetType type, Long id, ModerationAgent.Result r) {
+        if (!r.fromModel()) {
+            return;
+        }
         ModerationDecision d = new ModerationDecision();
         d.setTargetType(type);
         d.setTargetId(id);
