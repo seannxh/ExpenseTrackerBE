@@ -33,7 +33,7 @@ statements, and change the entity to match. On start-up Flyway runs the new file
 | `CORS_ALLOWED_ORIGINS` | the same Vercel URL (comma-separate if you have several) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | from Google Cloud Console. Until you have them, enter `not-configured` (Render needs a value; Google login simply won't work yet) |
 | `OPENAI_API_KEY` | your OpenAI key. Enter `not-configured` to leave the assistant off (it then says it isn't set up) |
-| `OPENAI_MODEL` | optional (default `gpt-4o-mini`). Set it if OpenAI retires that model for your account |
+| `OPENAI_MODEL` | optional (default `gpt-6-luna`). Set it if OpenAI retires that model for your account |
 
 3. Deploy. When it is live, `https://<your-service>.onrender.com/actuator/health` should return `{"status":"UP"}`.
 

@@ -11,7 +11,10 @@ on:
     inputs:
       model:
         description: The model to test
-        default: gpt-4o-mini
+        default: gpt-6-luna
+      reasoning:
+        description: Reasoning effort (empty for models older than GPT-5)
+        default: none
 
 permissions:
   contents: read
@@ -32,12 +35,25 @@ jobs:
           CHAT_QUIZ: real
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_MODEL: ${{ inputs.model }}
+          OPENAI_REASONING_EFFORT: ${{ inputs.reasoning }}
         run: |
           if [ -z "$OPENAI_API_KEY" ]; then
             echo "Add the OPENAI_API_KEY secret first (the top of this file says how)."
             exit 1
           fi
-          mvn -B -ntp test -Dtest=ChatQuizRealRun
+          set -o pipefail
+          mvn -B -ntp test -Dtest=ChatQuizRealRun | tee quiz.log
+      - name: Add up the cost
+        if: always()
+        env:
+          # OpenAI's list prices for gpt-6-luna, in dollars per million tokens. Change them to test another model.
+          PRICE_IN: '0.10'
+          PRICE_OUT: '0.50'
+        run: |
+          touch quiz.log; mkdir -p target
+          grep -o 'openai.tokens .*' quiz.log | sed 's/[a-z]*=//g' | awk -v i="$PRICE_IN" -v o="$PRICE_OUT" '
+            { model = $2; calls++; tin += $3; tout += $4 }
+            END { printf "\nModel %s: %d calls, %d tokens in, %d out. Cost $%.4f at list prices, before any discount for repeated text.\n", model, calls, tin, tout, (tin * i + tout * o) / 1000000 }' | tee -a target/chat-quiz.md
       - name: Show the score
         if: always()
         run: cat target/chat-quiz.md >> "$GITHUB_STEP_SUMMARY" || true

@@ -173,7 +173,8 @@ Optional:
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `not-configured` | Google sign-in. Fails at Google until both are set |
 | `GOOGLE_REDIRECT_URI` | this server + `/login/oauth2/code/google` | Must match the URI allowed in Google Cloud Console |
 | `OPENAI_API_KEY` | empty | Enables `/chat` (without it chat says it is not configured) |
-| `OPENAI_MODEL` | `gpt-4o-mini` | Model used by the chat agent (must support tool calling, and images for receipt scanning) |
+| `OPENAI_MODEL` | `gpt-6-luna` | The model for the chat, receipt scans and the deal check (must support tool calling and images) |
+| `OPENAI_REASONING_EFFORT` | `none` | How long the model thinks first. GPT-6 models need `none` for tools; set it empty for models older than GPT-5 |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Any OpenAI-compatible endpoint |
 | `PLAID_CLIENT_ID`, `PLAID_SECRET`, `BANK_TOKEN_KEY` | empty | Turn on bank import. `BANK_TOKEN_KEY` is any 32+ random characters and encrypts bank tokens. To swap it, see DEPLOY.md |
 | `MESSAGE_KEY` | empty | Any 32+ random characters. Encrypts chat messages before they're saved; messages can't be sent until it's set. To swap it, see DEPLOY.md |

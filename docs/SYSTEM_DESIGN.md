@@ -56,7 +56,7 @@ flowchart LR
 | Web app | React 19, TypeScript, Vite, Tailwind CSS 4, Recharts, Axios |
 | API | Java 17, Spring Boot 3.5, Spring Security, Spring Data JPA |
 | Data | MySQL-compatible database (TiDB Cloud) in production with Flyway migrations, in-memory H2 in tests |
-| AI | Chat completions with tool calling and image input (default `gpt-4o-mini`) |
+| AI | Chat completions with tool calling and image input (default `gpt-6-luna`, with reasoning off) |
 | Banks | Plaid (Link and Transactions) |
 | Hosting | API on Render from the `deploy/render` branch, web app on Vercel from `main`. The old AWS deploy workflow is disabled |
 
@@ -276,6 +276,7 @@ plain arithmetic in the browser.
 **Guardrails**
 - The signed-in user is supplied by the server, never by the model, so a prompt cannot ask for someone else's data.
 - The loop stops after 6 steps, which limits cost and runaway calls.
+- A lookup or draft in an old year that the user never named goes back to the model once, with the most recent match.
 - Only plain user and assistant text is accepted as history, so a client cannot inject system messages.
 - Drafts pass the same category rules as the form.
 - An answer resting on more than 100 expenses cites none, because highlighting everything points at nothing.

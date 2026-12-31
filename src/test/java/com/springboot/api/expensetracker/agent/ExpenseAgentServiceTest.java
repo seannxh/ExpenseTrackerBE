@@ -149,6 +149,19 @@ class ExpenseAgentServiceTest {
     }
 
     @Test
+    void aStaleYearGoesBackToTheModelBeforeAnythingIsLookedUp() {
+        ScriptedLlm llm = new ScriptedLlm()
+                .reply(toolCall("get_spending_summary", "{\"start_date\":\"2023-10-01\",\"end_date\":\"2023-10-31\"}"))
+                .reply(toolCall("get_spending_summary", "{\"start_date\":\"2026-10-01\",\"end_date\":\"2026-10-31\"}"))
+                .reply(answer("Done."));
+        agent(llm, 6).chat("How much did I spend in October?", null, null, EMAIL);
+        String correction = llm.requests.get(1).get(llm.requests.get(1).size() - 1).get("content").toString();
+        assertTrue(correction.contains("2026-10-01 to 2026-10-31"), correction);
+        String result = llm.requests.get(2).get(llm.requests.get(2).size() - 1).get("content").toString();
+        assertFalse(result.contains("named no year"), result);
+    }
+
+    @Test
     void today_isTheUsersDay_notTheServers() {
         // Midnight UTC on Dec 27 is still the evening of Dec 26 in Chicago.
         ScriptedLlm llm = new ScriptedLlm()

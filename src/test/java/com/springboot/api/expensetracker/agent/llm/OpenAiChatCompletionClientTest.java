@@ -25,7 +25,7 @@ class OpenAiChatCompletionClientTest {
     void setUp() {
         RestTemplate restTemplate = new RestTemplate();
         server = MockRestServiceServer.bindTo(restTemplate).build();
-        client = new OpenAiChatCompletionClient(restTemplate, "sk-test", "gpt-4o-mini");
+        client = new OpenAiChatCompletionClient(restTemplate, "sk-test", "gpt-6-luna", "none");
     }
 
     private static List<Map<String, Object>> conversation() {
@@ -37,7 +37,8 @@ class OpenAiChatCompletionClientTest {
         server.expect(requestTo(OpenAiChatCompletionClient.COMPLETIONS_URL))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header("Authorization", "Bearer sk-test"))
-                .andExpect(jsonPath("$.model").value("gpt-4o-mini"))
+                .andExpect(jsonPath("$.model").value("gpt-6-luna"))
+                .andExpect(jsonPath("$.reasoning_effort").value("none"))
                 .andExpect(jsonPath("$.tools[0].function.name").value("get_expenses"))
                 .andRespond(withSuccess("""
                         {"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":null,
@@ -53,6 +54,18 @@ class OpenAiChatCompletionClientTest {
         assertEquals("get_expenses", completion.toolCalls().get(0).name());
         assertEquals("{\"limit\":5}", completion.toolCalls().get(0).argumentsJson());
         server.verify();
+    }
+
+    @Test
+    void leavesReasoningOutForOlderModels() {
+        RestTemplate restTemplate = new RestTemplate();
+        MockRestServiceServer older = MockRestServiceServer.bindTo(restTemplate).build();
+        older.expect(requestTo(OpenAiChatCompletionClient.COMPLETIONS_URL))
+                .andExpect(jsonPath("$.reasoning_effort").doesNotExist())
+                .andRespond(withSuccess("{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Hello!\"}}]}",
+                        MediaType.APPLICATION_JSON));
+        new OpenAiChatCompletionClient(restTemplate, "sk-test", "gpt-4o", "").complete(conversation(), List.of());
+        older.verify();
     }
 
     @Test
@@ -98,7 +111,7 @@ class OpenAiChatCompletionClientTest {
     @Test
     void treatsBlankOrPlaceholderKeysAsNotConfigured() {
         assertTrue(client.isConfigured());
-        assertFalse(new OpenAiChatCompletionClient(new RestTemplate(), " ", "m").isConfigured());
-        assertFalse(new OpenAiChatCompletionClient(new RestTemplate(), "not-configured", "m").isConfigured());
+        assertFalse(new OpenAiChatCompletionClient(new RestTemplate(), " ", "m", "none").isConfigured());
+        assertFalse(new OpenAiChatCompletionClient(new RestTemplate(), "not-configured", "m", "none").isConfigured());
     }
 }
