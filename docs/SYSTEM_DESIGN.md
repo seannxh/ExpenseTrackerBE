@@ -209,7 +209,7 @@ and, whenever the app opens, asks Plaid what changed since last time.
 | Spring Boot 3.5 | Its free support ended in June 2026 | Upgrade to 4.x |
 | Notices appear only while the app is open | No nudge when it is closed | Subscription emails are built; switch on `APP_ALERTS_EMAILS_ENABLED` |
 | `TRUSTED_PUBLIC_PROXIES` is unmeasured on Render | Users could share one login limit | Check the header on the live service |
-| The free server sleeps after 15 quiet minutes | The next visitor waits for it to start, and a daily job can be missed | A paid server |
+| The free server sleeps after 15 quiet minutes | The next visitor waits for it to start. Net worth catches up on missed nights; subscription emails don't | A paid server |
 
 ## 8. Status
 
