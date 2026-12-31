@@ -57,8 +57,9 @@ class ReencryptionIntegrationTest {
 
     private Conversation chat(UserModel a, UserModel b) {
         Conversation c = new Conversation();
-        c.setLowUserId(Math.min(a.getId(), b.getId()));
-        c.setHighUserId(Math.max(a.getId(), b.getId()));
+        c.setLowUser(a.getId() < b.getId() ? a : b);
+        c.setHighUser(a.getId() < b.getId() ? b : a);
+        c.setCreatedAt(Instant.now());
         return conversations.save(c);
     }
 
