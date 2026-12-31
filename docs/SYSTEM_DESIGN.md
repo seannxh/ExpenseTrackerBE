@@ -276,6 +276,7 @@ plain arithmetic in the browser.
 **Guardrails**
 - The signed-in user is supplied by the server, never by the model, so a prompt cannot ask for someone else's data.
 - The loop stops after 6 steps, which limits cost and runaway calls.
+- A lookup or draft in an old year that the user never named goes back to the model once, with the most recent match.
 - Only plain user and assistant text is accepted as history, so a client cannot inject system messages.
 - Drafts pass the same category rules as the form.
 - An answer resting on more than 100 expenses cites none, because highlighting everything points at nothing.

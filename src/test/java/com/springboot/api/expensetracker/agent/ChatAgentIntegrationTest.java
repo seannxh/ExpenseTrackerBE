@@ -86,7 +86,7 @@ class ChatAgentIntegrationTest {
                 toolCall("draft_expense", "{\"title\":\"Chipotle\",\"amount\":12.5,\"category\":\"dining out\",\"date\":\"2026-12-20\"}"),
                 answer("Chipotle, $12.50, Dining Out, Dec 20. Tap Confirm to save it."));
 
-        JsonNode reply = chat("{\"message\":\"I spent 12.50 at Chipotle on the 20th\"}");
+        JsonNode reply = chat("{\"message\":\"I spent 12.50 at Chipotle on December 20, 2026\"}");
 
         assertEquals("Dining Out", reply.at("/pendingExpense/category").asText());
         assertEquals("2026-12-20", reply.at("/pendingExpense/date").asText());
@@ -111,7 +111,7 @@ class ChatAgentIntegrationTest {
                 toolCall("get_spending_summary", "{\"start_date\":\"2026-12-01\",\"end_date\":\"2026-12-31\"}"),
                 answer("You spent $40.00 in December, all on groceries."));
 
-        JsonNode reply = chat("{\"message\":\"How much did I spend in December?\"}");
+        JsonNode reply = chat("{\"message\":\"How much did I spend in December 2026?\"}");
         assertEquals("You spent $40.00 in December, all on groceries.", reply.get("response").asText());
         assertEquals(1, reply.get("citedExpenseIds").size());
 

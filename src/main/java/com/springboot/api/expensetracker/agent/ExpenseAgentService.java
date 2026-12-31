@@ -20,10 +20,12 @@ import org.springframework.stereotype.Service;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -76,6 +78,8 @@ public class ExpenseAgentService implements ChatAiService {
         conversation.add(message("system", systemPrompt(today)));
         conversation.addAll(sanitize(history));
         conversation.add(message("user", message.trim()));
+        ChatDates dates = new ChatDates(today, conversation.stream().filter(m -> "user".equals(m.get("role")))
+                .map(m -> m.get("content").toString()).toList());
 
         ToolContext context = new ToolContext(userEmail, today);
         List<Map<String, Object>> toolDefinitions = tools.definitions();
@@ -93,6 +97,12 @@ public class ExpenseAgentService implements ChatAiService {
 
                 conversation.add(completion.rawMessage());
                 for (ToolCall call : completion.toolCalls()) {
+                    String wrongYear = dates.problemWith(call);
+                    if (wrongYear != null) {
+                        log.info("agent.wrong_year step={} tool={}", step, call.name());
+                        conversation.add(toolMessage(call.id(), wrongYear));
+                        continue;
+                    }
                     ToolResult result = tools.execute(call.name(), call.argumentsJson(), context);
                     if (result.draft() != null && !drafts.contains(result.draft())) {
                         drafts.add(result.draft());
@@ -117,7 +127,8 @@ public class ExpenseAgentService implements ChatAiService {
     private static String systemPrompt(LocalDate today) {
         return String.join("\n",
                 "You are Ledgerly Assistant, a concise budgeting helper inside an expense tracker app.",
-                "Today's date is " + today + ".",
+                "Today is " + today.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.ENGLISH) + ", " + today + ".",
+                ChatDates.calendar(today),
                 "Use the tools to look up the user's real expenses before answering questions about their spending. "
                         + "Never invent numbers or expenses.",
                 "For 'how much did I spend' questions, prefer get_spending_summary with an explicit date range.",
