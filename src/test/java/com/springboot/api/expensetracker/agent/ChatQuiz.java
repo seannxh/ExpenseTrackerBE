@@ -1,5 +1,6 @@
 package com.springboot.api.expensetracker.agent;
 
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.agent.llm.ChatCompletion;
@@ -165,7 +166,7 @@ final class ChatQuiz {
             LocalDate start = date(a, "start_date", LocalDate.MIN);
             LocalDate end = date(a, "end_date", LocalDate.MAX);
             return notBeforeData(start).equals(notBeforeData(wanted.start())) && notAfterToday(end).equals(notAfterToday(wanted.end()));
-        } catch (IOException | RuntimeException e) {
+        } catch (RuntimeException e) {
             return false;
         }
     }
@@ -177,7 +178,7 @@ final class ChatQuiz {
         try {
             String actual = json.readTree(c.argumentsJson()).path("category").asString("").trim();
             return actual.equalsIgnoreCase(wanted.category() == null ? "" : wanted.category());
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             return false;
         }
     }
