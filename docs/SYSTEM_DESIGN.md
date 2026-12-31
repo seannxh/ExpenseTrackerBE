@@ -60,7 +60,8 @@ flowchart LR
 | Banks | Plaid (Link and Transactions) |
 | Hosting | API on Render from the `deploy/render` branch, web app on Vercel from `main`. The old AWS deploy workflow is disabled |
 
-The API keeps no state in memory. Rate-limit counters live in the `rate_limit_counters` table, so the limits hold
+Sessions live in the database, so a restart signs nobody out. Only Google's one-minute sign-in codes and some price lookups
+are kept in memory, so a second server would need the codes moved too. Rate-limit counters live in the `rate_limit_counters` table, so the limits hold
 however many copies run (set `RATE_LIMIT_STORE=memory` to count per server instead).
 
 ## 3. Code layout
