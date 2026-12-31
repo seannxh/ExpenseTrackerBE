@@ -29,32 +29,38 @@ public class OpenAiChatCompletionClient implements ChatCompletionClient {
     /** Placeholder the deploy guide uses where a host insists on a value. */
     private static final String NOT_CONFIGURED = "not-configured";
 
+    private static final long GUESSED_TOKENS_PER_IMAGE = 4_000;
+
     private final RestTemplate restTemplate;
     private final String apiKey;
     private final String model;
     private final String reasoningEffort;
     private final String completionsUrl;
+    private final AiBudget budget;
 
     @Autowired
     public OpenAiChatCompletionClient(RestTemplateBuilder restTemplateBuilder,
                                       @Value("${openai.api.key:}") String apiKey,
                                       @Value("${openai.model:gpt-6-luna}") String model,
                                       @Value("${openai.reasoning-effort:none}") String reasoningEffort,
-                                      @Value("${openai.base-url:" + DEFAULT_BASE_URL + "}") String baseUrl) {
+                                      @Value("${openai.base-url:" + DEFAULT_BASE_URL + "}") String baseUrl,
+                                      AiBudget budget) {
         this(restTemplateBuilder
                         .connectTimeout(Duration.ofSeconds(5))
                         .readTimeout(Duration.ofSeconds(30))
                         .build(),
-                apiKey, model, reasoningEffort, baseUrl.replaceAll("/+$", "") + "/chat/completions");
+                apiKey, model, reasoningEffort, baseUrl.replaceAll("/+$", "") + "/chat/completions", budget);
     }
 
     /** Visible for testing: lets tests bind a MockRestServiceServer to the RestTemplate. */
-    OpenAiChatCompletionClient(RestTemplate restTemplate, String apiKey, String model, String reasoningEffort) {
-        this(restTemplate, apiKey, model, reasoningEffort, COMPLETIONS_URL);
+    OpenAiChatCompletionClient(RestTemplate restTemplate, String apiKey, String model, String reasoningEffort,
+                               AiBudget budget) {
+        this(restTemplate, apiKey, model, reasoningEffort, COMPLETIONS_URL, budget);
     }
 
     private OpenAiChatCompletionClient(RestTemplate restTemplate, String apiKey, String model, String reasoningEffort,
-                                       String completionsUrl) {
+                                       String completionsUrl, AiBudget budget) {
+        this.budget = budget;
         this.completionsUrl = completionsUrl;
         this.restTemplate = restTemplate;
         this.apiKey = apiKey == null ? "" : apiKey.trim();
@@ -69,7 +75,8 @@ public class OpenAiChatCompletionClient implements ChatCompletionClient {
 
     @Override
     @SuppressWarnings("unchecked")
-    public ChatCompletion complete(List<Map<String, Object>> messages, List<Map<String, Object>> tools) {
+    public ChatCompletion complete(String userEmail, List<Map<String, Object>> messages, List<Map<String, Object>> tools) {
+        AiBudget.Hold hold = budget.reserve(userEmail, guessTokens(messages) + guessTokens(tools));
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(apiKey);
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -90,26 +97,48 @@ public class OpenAiChatCompletionClient implements ChatCompletionClient {
         try {
             response = restTemplate.postForObject(completionsUrl, new HttpEntity<>(body, headers), Map.class);
         } catch (HttpClientErrorException e) {
+            budget.release(hold);
             throw classify(e);
         } catch (RestClientException e) {
+            // It may have been charged for, so the money set aside stays counted.
             // Only the type is logged: client messages can echo request details.
             log.warn("OpenAI call failed: {}", e.getClass().getSimpleName());
             throw new LlmException(LlmException.Reason.UNAVAILABLE, "OpenAI unavailable", e);
         }
 
+        if (response != null) {
+            settle(hold, response.get("usage"));
+        }
         if (response == null || !(response.get("choices") instanceof List<?> choices) || choices.isEmpty()) {
             throw new LlmException(LlmException.Reason.UNAVAILABLE, "OpenAI returned no choices", null);
         }
-        logTokens(response.get("usage"));
         Map<String, Object> message = (Map<String, Object>) ((Map<String, Object>) choices.get(0)).get("message");
         return toCompletion(message);
     }
 
-    /** Counts only, so the cost can be added up. */
-    private void logTokens(Object usage) {
-        if (usage instanceof Map<?, ?> u) {
-            log.info("openai.tokens model={} in={} out={}", model, u.get("prompt_tokens"), u.get("completion_tokens"));
+    /** Without token counts in the answer, the money set aside stays counted. */
+    private void settle(AiBudget.Hold hold, Object usage) {
+        if (usage instanceof Map<?, ?> u && u.get("prompt_tokens") instanceof Number in
+                && u.get("completion_tokens") instanceof Number out) {
+            log.info("openai.tokens model={} in={} out={}", model, in, out);
+            budget.settle(hold, in.longValue(), out.longValue());
         }
+    }
+
+    /** A rough count, on the high side for English: a token is about four characters. */
+    static long guessTokens(Object part) {
+        if (part instanceof Map<?, ?> map) {
+            return map.entrySet().stream().mapToLong(e -> guessTokens(e.getKey()) + guessTokens(e.getValue())).sum();
+        }
+        if (part instanceof Iterable<?> list) {
+            long sum = 0;
+            for (Object item : list) {
+                sum += guessTokens(item);
+            }
+            return sum;
+        }
+        String text = String.valueOf(part);
+        return text.startsWith("data:image/") ? GUESSED_TOKENS_PER_IMAGE : text.length() / 3 + 1;
     }
 
     @SuppressWarnings("unchecked")

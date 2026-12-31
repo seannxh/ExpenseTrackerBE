@@ -59,7 +59,7 @@ public class ModerationAgent {
         this.json = json;
     }
 
-    public Result review(String kind, Map<String, Object> fields) {
+    public Result review(String kind, Map<String, Object> fields, String authorEmail) {
         if (!llm.isConfigured()) {
             // Local dev without a key: publish, and rely on reports.
             return new Result(ModerationVerdict.ALLOW, "none", "Moderation is not configured", false);
@@ -68,7 +68,7 @@ public class ModerationAgent {
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("kind", kind);
             payload.putAll(fields);
-            ChatCompletion reply = llm.complete(List.of(
+            ChatCompletion reply = llm.complete(authorEmail, List.of(
                     Map.of("role", "system", "content", SYSTEM_PROMPT),
                     Map.of("role", "user", "content", json.writeValueAsString(payload))), List.of());
             return parse(reply.content());

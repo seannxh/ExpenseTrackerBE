@@ -175,7 +175,7 @@ ChatAIController ──▶ ExpenseAgentService (bounded loop)
 ```
 
 - `agent/llm`: provider port (`ChatCompletionClient`) + OpenAI adapter; failures are classified into
-  `LlmException` reasons (quota, rate limit, auth, rejected, unavailable) and mapped to safe user messages.
+  `LlmException` reasons (quota, rate limit, auth, rejected, unavailable, daily budget) and mapped to safe user messages.
 - `agent/tools`: one class per tool behind the `AgentTool` interface; adding a tool is one new bean.
   The registry never throws: bad arguments become `{"error": ...}` so the model can self-correct.
 - Tools run as the signed-in user only; history is validated and sanitized so clients can't inject system or tool messages.
@@ -199,6 +199,8 @@ Optional:
 | `OPENAI_API_KEY` | empty | Enables `/chat` (without it chat says it is not configured) |
 | `OPENAI_MODEL` | `gpt-6-luna` | The model for the chat, receipt scans and the deal check (must support tool calling and images) |
 | `OPENAI_REASONING_EFFORT` | `none` | How long the model thinks first. GPT-6 models need `none` for tools; set it empty for models older than GPT-5 |
+| `AI_BUDGET_TOTAL` / `AI_BUDGET_PER_USER` | `1.00` / `0.25` | The most the AI may cost in a day, in dollars, for everyone together and for each person. At the limit the chat says so and everything else keeps working |
+| `AI_PRICE_IN` / `AI_PRICE_OUT` | `0.10` / `0.50` | What `OPENAI_MODEL` costs per million tokens. Change them together with the model, or the budget counts wrong |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Any OpenAI-compatible endpoint |
 | `PLAID_CLIENT_ID`, `PLAID_SECRET`, `BANK_TOKEN_KEY` | empty | Turn on bank import. `BANK_TOKEN_KEY` is any 32+ random characters and encrypts bank tokens. To swap it, see DEPLOY.md |
 | `MESSAGE_KEY` | empty | Any 32+ random characters. Encrypts chat messages before they're saved; messages can't be sent until it's set. To swap it, see DEPLOY.md |

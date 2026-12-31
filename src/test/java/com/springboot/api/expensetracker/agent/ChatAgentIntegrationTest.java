@@ -22,6 +22,7 @@ import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -82,7 +83,7 @@ class ChatAgentIntegrationTest {
 
     @Test
     void draftIsNotSavedUntilTheUserConfirmsIt() throws Exception {
-        when(llm.complete(anyList(), anyList())).thenReturn(
+        when(llm.complete(anyString(), anyList(), anyList())).thenReturn(
                 toolCall("draft_expense", "{\"title\":\"Chipotle\",\"amount\":12.5,\"category\":\"dining out\",\"date\":\"2026-12-20\"}"),
                 answer("Chipotle, $12.50, Dining Out, Dec 20. Tap Confirm to save it."));
 
@@ -107,7 +108,7 @@ class ChatAgentIntegrationTest {
         mvc.perform(post("/api/expenses/create").header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"title\":\"HEB\",\"amount\":40,\"category\":\"Groceries\",\"date\":\"2026-12-05\"}"))
                 .andExpect(status().isCreated());
-        when(llm.complete(anyList(), anyList())).thenReturn(
+        when(llm.complete(anyString(), anyList(), anyList())).thenReturn(
                 toolCall("get_spending_summary", "{\"start_date\":\"2026-12-01\",\"end_date\":\"2026-12-31\"}"),
                 answer("You spent $40.00 in December, all on groceries."));
 
@@ -116,7 +117,7 @@ class ChatAgentIntegrationTest {
         assertEquals(1, reply.get("citedExpenseIds").size());
 
         ArgumentCaptor<List<Map<String, Object>>> conversation = ArgumentCaptor.forClass(List.class);
-        verify(llm, times(2)).complete(conversation.capture(), anyList());
+        verify(llm, times(2)).complete(anyString(), conversation.capture(), anyList());
         String toolResult = conversation.getAllValues().get(1).stream()
                 .filter(m -> "tool".equals(m.get("role"))).findFirst().orElseThrow().get("content").toString();
         assertTrue(toolResult.contains("\"total_spent\":40.0"), toolResult);
@@ -130,7 +131,7 @@ class ChatAgentIntegrationTest {
         mvc.perform(post("/api/chat").header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"message\":\"   \"}"))
                 .andExpect(status().isBadRequest());
-        verify(llm, never()).complete(anyList(), anyList());
+        verify(llm, never()).complete(anyString(), anyList(), anyList());
     }
 
     @Test

@@ -100,9 +100,9 @@ final class ChatQuiz {
         }
 
         @Override
-        public ChatCompletion complete(List<Map<String, Object>> messages, List<Map<String, Object>> tools) {
+        public ChatCompletion complete(String userEmail, List<Map<String, Object>> messages, List<Map<String, Object>> tools) {
             try {
-                ChatCompletion completion = ai.complete(messages, tools);
+                ChatCompletion completion = ai.complete(userEmail, messages, tools);
                 calls.addAll(completion.toolCalls());
                 return completion;
             } catch (LlmException e) {
