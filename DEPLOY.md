@@ -34,6 +34,8 @@ statements, and change the entity to match. On start-up Flyway runs the new file
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | from Google Cloud Console. Until you have them, enter `not-configured` (Render needs a value; Google login simply won't work yet) |
 | `OPENAI_API_KEY` | your OpenAI key. Enter `not-configured` to leave the assistant off (it then says it isn't set up) |
 | `OPENAI_MODEL` | optional (default `gpt-6-luna`). Set it if OpenAI retires that model for your account |
+| `AI_BUDGET_TOTAL`, `AI_BUDGET_PER_USER` | optional (default `1.00` and `0.25`). The most the AI may cost in a day, in dollars, for everyone together and for each person |
+| `AI_PRICE_IN`, `AI_PRICE_OUT` | optional (default `0.10` and `0.50`). Dollars per million tokens. Change them when you change `OPENAI_MODEL` |
 
 3. Deploy. When it is live, `https://<your-service>.onrender.com/actuator/health` should return `{"status":"UP"}`.
 

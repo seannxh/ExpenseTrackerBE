@@ -282,7 +282,7 @@ public class DealService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public DealPostResponse create(DealPostRequest request, String email) {
         transaction.executeWithoutResult(tx -> requireUser(email));
-        ModerationAgent.Result check = check(request);
+        ModerationAgent.Result check = check(request, email);
         return transaction.execute(tx -> {
             UserModel me = requireUser(email);
             DealPost post = new DealPost();
@@ -296,7 +296,7 @@ public class DealService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public DealPostResponse update(Long id, DealPostRequest request, String email) {
         transaction.executeWithoutResult(tx -> findEditable(id, requireUser(email)));
-        ModerationAgent.Result check = check(request);
+        ModerationAgent.Result check = check(request, email);
         return transaction.execute(tx -> {
             UserModel me = requireUser(email);
             DealPost post = findEditable(id, me); // it may have been deleted or reported meanwhile
@@ -431,7 +431,7 @@ public class DealService {
                 threadOf(request.parentId(), post);
                 return post.getTitle();
             });
-            ModerationAgent.Result check = moderator.review("reply", Map.of("deal_title", title, "reply", body));
+            ModerationAgent.Result check = moderator.review("reply", Map.of("deal_title", title, "reply", body), email);
             return transaction.execute(tx -> saveReply(postId, request.parentId(), body, check, email));
         } finally {
             repliesInCheck.computeIfPresent(authorId, (id, n) -> n > 1 ? n - 1 : null);
@@ -633,7 +633,7 @@ public class DealService {
     // ---------------------------------------------------------------- helpers
 
     /** Validates the text and asks the moderation agent about it. Touches no database: this is the slow part. */
-    private ModerationAgent.Result check(DealPostRequest request) {
+    private ModerationAgent.Result check(DealPostRequest request, String email) {
         DealPost post = new DealPost();
         apply(post, request);
         Map<String, Object> fields = new LinkedHashMap<>();
@@ -642,7 +642,7 @@ public class DealService {
         fields.put("store", post.getStore());
         fields.put("link", post.getUrl() == null ? "" : post.getUrl());
         fields.put("video_link", post.getVideoUrl() == null ? "" : post.getVideoUrl());
-        return moderator.review("deal post", fields);
+        return moderator.review("deal post", fields, email);
     }
 
     /** Saves the same text that was checked, with the status the check gave it. */

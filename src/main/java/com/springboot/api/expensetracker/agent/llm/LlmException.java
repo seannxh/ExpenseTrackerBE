@@ -13,7 +13,13 @@ public class LlmException extends RuntimeException {
         /** Request rejected, e.g. model not available to this key (4xx). */
         REJECTED,
         /** Timeout, network error or provider 5xx. */
-        UNAVAILABLE
+        UNAVAILABLE,
+        /** This person used up their share of today's AI budget. Nothing was sent. */
+        USER_DAILY_LIMIT,
+        /** The whole app used up today's AI budget. Nothing was sent. */
+        APP_DAILY_LIMIT,
+        /** The budget couldn't be read, so the call wasn't made. */
+        BUDGET_UNKNOWN
     }
 
     private final Reason reason;

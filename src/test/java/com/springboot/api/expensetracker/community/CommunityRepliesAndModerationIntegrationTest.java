@@ -25,6 +25,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -48,7 +49,7 @@ class CommunityRepliesAndModerationIntegrationTest {
     }
 
     private void verdict(String v) {
-        when(llm.complete(anyList(), anyList())).thenReturn(
+        when(llm.complete(anyString(), anyList(), anyList())).thenReturn(
                 new ChatCompletion("{\"verdict\":\"" + v + "\",\"rule\":\"spam\",\"reason\":\"test reason\"}", List.of(), Map.of()));
     }
 
@@ -172,7 +173,7 @@ class CommunityRepliesAndModerationIntegrationTest {
         assertEquals("REMOVED", removed.get("status").asString());
 
         // A model outage holds the post rather than publishing it.
-        when(llm.complete(anyList(), anyList())).thenThrow(new LlmException(LlmException.Reason.UNAVAILABLE, "down", null));
+        when(llm.complete(anyString(), anyList(), anyList())).thenThrow(new LlmException(LlmException.Reason.UNAVAILABLE, "down", null));
         assertEquals("UNDER_REVIEW", create(author, deal("Normal deal")).get("status").asString());
 
         send(get("/api/deals/review/queue"), other, null).andExpect(status().isForbidden());

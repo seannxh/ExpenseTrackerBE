@@ -50,7 +50,7 @@ class ExpenseAgentServiceTest {
         }
 
         @Override
-        public ChatCompletion complete(List<Map<String, Object>> messages, List<Map<String, Object>> tools) {
+        public ChatCompletion complete(String userEmail, List<Map<String, Object>> messages, List<Map<String, Object>> tools) {
             requests.add(new ArrayList<>(messages));
             Object next = script.isEmpty() ? toolCall("get_spending_summary", "{}") : script.poll();
             if (next instanceof LlmException e) {

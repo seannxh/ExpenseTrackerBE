@@ -275,6 +275,9 @@ plain arithmetic in the browser.
 **Guardrails**
 - The signed-in user is supplied by the server, never by the model, so a prompt cannot ask for someone else's data.
 - The loop stops after 6 steps, which limits cost and runaway calls.
+- A daily budget caps what the AI can cost: $1 for the whole app and $0.25 per person, in UTC days. Every paid call sets
+  money aside in `ai_spend` first and swaps in the real cost from the token counts afterwards. It counts in the database,
+  so it holds through restarts and with several servers. If the count can't be read, the call isn't made.
 - A lookup or draft in an old year that the user never named goes back to the model once, with the most recent match.
 - Only plain user and assistant text is accepted as history, so a client cannot inject system messages.
 - Drafts pass the same category rules as the form.
@@ -296,6 +299,7 @@ To add an ability, write one class implementing `AgentTool`. To change AI provid
 | Reserve expense ids 50 at a time | One id per row | A 60-row import fell from 36.7 to 3.7 seconds | Gaps in id numbers |
 | Refunds and income are expense rows with a `kind` | A separate table for income | One list, one import path, one form | Every spending query must leave income out |
 | Leave transfers out of income | Count every transfer | Income is not inflated by moving savings | Zelle and Venmo from friends are typed in |
+| AI money set aside before each call | Add up the cost afterwards | Calls made at the same moment can't all slip past the limit | Two or three small queries per AI call |
 | Rate limit counts in the main database | Redis | No extra service, and right with several servers | A small query on limited requests |
 
 ## 12. Proposed next

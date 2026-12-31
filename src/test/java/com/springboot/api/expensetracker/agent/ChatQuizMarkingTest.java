@@ -55,7 +55,7 @@ class ChatQuizMarkingTest {
         }
 
         @Override
-        public ChatCompletion complete(List<Map<String, Object>> messages, List<Map<String, Object>> definitions) {
+        public ChatCompletion complete(String userEmail, List<Map<String, Object>> messages, List<Map<String, Object>> definitions) {
             String ask = messages.stream().filter(m -> "user".equals(m.get("role"))).findFirst().orElseThrow().get("content").toString();
             ChatQuiz.Question q = quiz.quiz.questions().stream().filter(x -> x.ask().equals(ask)).findFirst().orElseThrow();
             List<String> results = messages.stream().filter(m -> "tool".equals(m.get("role"))).map(m -> m.get("content").toString()).toList();
@@ -167,7 +167,7 @@ class ChatQuizMarkingTest {
 
         ChatCompletionClient guesses = new Scripted() {
             @Override
-            public ChatCompletion complete(List<Map<String, Object>> messages, List<Map<String, Object>> definitions) {
+            public ChatCompletion complete(String userEmail, List<Map<String, Object>> messages, List<Map<String, Object>> definitions) {
                 return new ChatCompletion("You spent $2,422.33.", List.of(), Map.of("role", "assistant"));
             }
         };
@@ -192,7 +192,7 @@ class ChatQuizMarkingTest {
     void stopsWhenTheAccountCantAnswer() {
         ChatCompletionClient broke = new Scripted() {
             @Override
-            public ChatCompletion complete(List<Map<String, Object>> messages, List<Map<String, Object>> definitions) {
+            public ChatCompletion complete(String userEmail, List<Map<String, Object>> messages, List<Map<String, Object>> definitions) {
                 throw new LlmException(LlmException.Reason.QUOTA_EXHAUSTED, "no credit", null);
             }
         };

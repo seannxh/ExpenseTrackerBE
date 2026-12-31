@@ -88,7 +88,7 @@ public class ExpenseAgentService implements ChatAiService {
 
         try {
             for (int step = 1; step <= maxSteps; step++) {
-                ChatCompletion completion = llm.complete(conversation, toolDefinitions);
+                ChatCompletion completion = llm.complete(userEmail, conversation, toolDefinitions);
 
                 if (!completion.requestsTools()) {
                     log.info("agent.completed steps={} drafted={}", step, drafts.size());
@@ -183,6 +183,9 @@ public class ExpenseAgentService implements ChatAiService {
             case AUTHENTICATION -> "The AI assistant's API key was rejected. Please check the server configuration.";
             case REJECTED -> "The AI service couldn't process that request. Please try again later.";
             case UNAVAILABLE -> "The AI service didn't respond in time. Please try again later.";
+            case USER_DAILY_LIMIT -> "That's all the AI help I can give you today. Please ask again tomorrow. Everything else in Ledgerly still works.";
+            case APP_DAILY_LIMIT -> "Ledgerly's AI has done all it can for today. Please ask again tomorrow. Everything else still works.";
+            case BUDGET_UNKNOWN -> "I can't answer right now. Please try again in a few minutes.";
         };
     }
 }

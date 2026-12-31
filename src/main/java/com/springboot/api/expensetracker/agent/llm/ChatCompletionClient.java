@@ -17,9 +17,10 @@ public interface ChatCompletionClient {
     /**
      * Sends the conversation and the tool menu, returning the model's next message.
      *
+     * @param userEmail who the call is for; its cost counts against their share of the daily AI budget
      * @param messages conversation so far, in OpenAI chat format (role/content/tool_calls/tool_call_id)
      * @param tools    tool definitions in OpenAI function-calling format
-     * @throws LlmException when the provider rejects or fails the request
+     * @throws LlmException when the provider rejects or fails the request, or today's AI budget is used up
      */
-    ChatCompletion complete(List<Map<String, Object>> messages, List<Map<String, Object>> tools);
+    ChatCompletion complete(String userEmail, List<Map<String, Object>> messages, List<Map<String, Object>> tools);
 }

@@ -27,6 +27,7 @@ import java.util.Map;
 public class ReceiptScanner {
 
     static final String UNREADABLE = "Couldn't read a total from that image. Try a sharper photo, or add it by hand.";
+    static final String USED_UP = "That's all the receipts the AI can read today. Add this one by hand, or scan it tomorrow.";
 
     private final ChatCompletionClient llm;
     private final DraftExpenseTool draftTool;
@@ -57,7 +58,7 @@ public class ReceiptScanner {
                         Map.of("type", "image_url", "image_url",
                                 Map.of("url", "data:" + mime + ";base64," + Base64.getEncoder().encodeToString(image))))));
         try {
-            ChatCompletion completion = llm.complete(messages, List.of(draftTool.definition()));
+            ChatCompletion completion = llm.complete(userEmail, messages, List.of(draftTool.definition()));
             for (ToolCall call : completion.toolCalls()) {
                 if (draftTool.name().equals(call.name())) {
                     JsonNode args = json.readTree(call.argumentsJson());
@@ -66,7 +67,11 @@ public class ReceiptScanner {
                 }
             }
         } catch (LlmException e) {
-            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, ExpenseAgentService.userMessageFor(e.getReason()));
+            throw switch (e.getReason()) {
+                // Not a 5xx: the app shows the text of a 4xx, and nothing is broken.
+                case USER_DAILY_LIMIT, APP_DAILY_LIMIT -> new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, USED_UP);
+                default -> new ApiException(HttpStatus.SERVICE_UNAVAILABLE, ExpenseAgentService.userMessageFor(e.getReason()));
+            };
         } catch (Exception e) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, UNREADABLE);
         }

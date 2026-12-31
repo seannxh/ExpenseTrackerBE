@@ -27,6 +27,7 @@ import java.util.concurrent.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 
@@ -54,7 +55,7 @@ class SlowModerationIntegrationTest {
     @BeforeEach
     void scriptTheCheck() {
         when(llm.isConfigured()).thenReturn(true);
-        when(llm.complete(anyList(), anyList())).thenAnswer(call -> {
+        when(llm.complete(anyString(), anyList(), anyList())).thenAnswer(call -> {
             checkedInTransaction |= TransactionSynchronizationManager.isActualTransactionActive();
             if (slow) {
                 asked.release();

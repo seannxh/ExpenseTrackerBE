@@ -4,6 +4,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.springboot.api.expensetracker.agent.llm.ChatCompletion;
 import com.springboot.api.expensetracker.agent.llm.ChatCompletionClient;
+import com.springboot.api.expensetracker.agent.llm.LlmException;
 import com.springboot.api.expensetracker.agent.llm.ToolCall;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
@@ -24,6 +25,7 @@ import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -64,7 +66,7 @@ class MoneyFeaturesIntegrationTest {
     }
 
     private void modelReads(String args) {
-        when(llm.complete(anyList(), anyList())).thenReturn(
+        when(llm.complete(anyString(), anyList(), anyList())).thenReturn(
                 new ChatCompletion(null, List.of(new ToolCall("1", "draft_expense", args)), Map.of()));
     }
 
@@ -82,15 +84,25 @@ class MoneyFeaturesIntegrationTest {
     }
 
     @Test
+    void whenTheDailyBudgetIsGoneOnlyTheAiStops() throws Exception {
+        when(llm.complete(anyString(), anyList(), anyList())).thenThrow(new LlmException(LlmException.Reason.USER_DAILY_LIMIT, "used up", null));
+        scan(JPEG).andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.message").value("That's all the receipts the AI can read today. Add this one by hand, or scan it tomorrow."));
+        send(post("/api/chat"), "{\"message\":\"How much did I spend?\"}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.response").value(org.hamcrest.Matchers.containsString("ask again tomorrow")));
+        mvc.perform(get("/api/expenses/myexpense").header("Authorization", bearer)).andExpect(status().isOk());
+    }
+
+    @Test
     void unreadableOrWrongFilesGetAClearError() throws Exception {
-        when(llm.complete(anyList(), anyList())).thenReturn(new ChatCompletion("No total here.", List.of(), Map.of()));
+        when(llm.complete(anyString(), anyList(), anyList())).thenReturn(new ChatCompletion("No total here.", List.of(), Map.of()));
         scan(JPEG).andExpect(status().isUnprocessableEntity());
         modelReads("{\"title\":\"x\",\"amount\":-5,\"category\":\"Food\"}");
         scan(JPEG).andExpect(status().isUnprocessableEntity());
 
         clearInvocations(llm);
         scan("<html>not an image</html>".getBytes()).andExpect(status().isUnsupportedMediaType());
-        verify(llm, never()).complete(anyList(), anyList());
+        verify(llm, never()).complete(anyString(), anyList(), anyList());
         when(llm.isConfigured()).thenReturn(false);
         scan(JPEG).andExpect(status().isServiceUnavailable());
         mvc.perform(multipart("/api/receipts/scan").file(new MockMultipartFile("image", JPEG))).andExpect(status().isUnauthorized());
