@@ -1,5 +1,6 @@
 package com.springboot.api.expensetracker.bank;
 
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -32,4 +33,11 @@ public interface BankConnectionRepository extends JpaRepository<BankConnection, 
     @Transactional
     @Query("update BankConnection c set c.needsLogin = true where c.id = :id")
     void askForLogin(Long id);
+
+    List<BankConnection> findByIdGreaterThanOrderById(Long id, Limit limit);
+
+    @Modifying
+    @Transactional
+    @Query("update BankConnection c set c.encryptedAccessToken = :now where c.id = :id and c.encryptedAccessToken = :before")
+    int reseal(Long id, String before, String now);
 }

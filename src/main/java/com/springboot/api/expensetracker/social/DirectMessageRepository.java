@@ -1,9 +1,12 @@
 package com.springboot.api.expensetracker.social;
 
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
@@ -28,4 +31,11 @@ public interface DirectMessageRepository extends JpaRepository<DirectMessage, Lo
     @Query("select count(m) from DirectMessage m where m.conversationId = :conversationId and m.senderId <> :userId and m.id > :after")
     long countUnreadIn(@Param("conversationId") Long conversationId, @Param("userId") Long userId,
                        @Param("after") long after);
+
+    List<DirectMessage> findByIdGreaterThanAndSealedBodyIsNotNullOrderById(Long id, Limit limit);
+
+    @Modifying
+    @Transactional
+    @Query("update DirectMessage m set m.sealedBody = :now where m.id = :id and m.sealedBody = :before")
+    int reseal(@Param("id") Long id, @Param("before") String before, @Param("now") String now);
 }

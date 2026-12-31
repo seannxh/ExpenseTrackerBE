@@ -75,6 +75,20 @@ Brevo learns which addresses your server calls from, and later may block new one
 
 Subscription reminder emails stay off until `APP_ALERTS_EMAILS_ENABLED=true`.
 
+## Swapping an encryption key
+
+Do this if `MESSAGE_KEY` or `BANK_TOKEN_KEY` may have leaked. Nobody loses a message or a bank connection. For
+`MESSAGE_KEY` (the bank key works the same way, with `BANK_TOKEN_KEY_OLD`):
+
+1. In one save, copy the current value to `MESSAGE_KEY_OLD`, put 32 or more new random characters in `MESSAGE_KEY`, and
+   set `REENCRYPT_OLD_ROWS` to `true`. New messages use the new key at once, and old ones still open.
+2. After the restart, look in the server log for "Re-encrypting chat messages: done ... Every row is on the current key."
+   If the server stopped before that, start it again: it carries on where it was.
+3. Remove `MESSAGE_KEY_OLD` and `REENCRYPT_OLD_ROWS`. If the log says some rows can't be opened, keep the old key.
+
+If a bank key leaked together with a copy of the database, also have people disconnect and link their banks again, since
+the bank tokens themselves are then known. Old database backups still need the old key.
+
 ## Old AWS pipeline
 `.github/workflows/deploy.yml` still deploys to Elastic Beanstalk on every push to `main`. If you move to Render,
 delete or disable that workflow so it doesn't keep failing or deploying a second copy.
