@@ -44,7 +44,8 @@ import java.util.stream.Collectors;
  * <p>The moderation check can take many seconds, so it runs before anything is saved and with no transaction open: a
  * slow check never holds a database connection. Nothing is stored until it answers, so an unchecked post is never
  * there to be seen, and if the server stops midway the author simply posts again. If the check itself fails, the item
- * is saved as held for a reviewer.
+ * is saved as held for a reviewer. In those methods every read needs a transaction of its own: a lookup outside one
+ * keeps its connection until the method ends.
  */
 @Service
 @Transactional
@@ -280,7 +281,7 @@ public class DealService {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public DealPostResponse create(DealPostRequest request, String email) {
-        requireUser(email);
+        transaction.executeWithoutResult(tx -> requireUser(email));
         ModerationAgent.Result check = check(request);
         return transaction.execute(tx -> {
             UserModel me = requireUser(email);
@@ -294,7 +295,7 @@ public class DealService {
     /** The old version stays up while the new one is checked. */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public DealPostResponse update(Long id, DealPostRequest request, String email) {
-        findEditable(id, requireUser(email));
+        transaction.executeWithoutResult(tx -> findEditable(id, requireUser(email)));
         ModerationAgent.Result check = check(request);
         return transaction.execute(tx -> {
             UserModel me = requireUser(email);
@@ -419,7 +420,7 @@ public class DealService {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public CommentResponse addComment(Long postId, CommentRequest request, String email) {
-        Long authorId = requireUser(email).getId();
+        Long authorId = transaction.execute(tx -> requireUser(email).getId());
         String body = request.body().trim();
         repliesInCheck.merge(authorId, 1, Integer::sum);
         try {
