@@ -222,3 +222,9 @@ export APP_MAIL_LOG_BODY=true   # prints reset links in the console
 Integration tests run the real security filter chain against in-memory H2 (no MySQL needed): signup/login,
 lockout, refresh and logout, password change/reset, cross-user access, validation, pagination, dashboard, CSV,
 CORS and rate limiting. `FlywayMigrationTest` runs the real migrations. GitHub runs them all on every pull request.
+
+### Chat quiz
+
+Thirty questions on made-up expenses with known totals check whether the chat picks the right tool, dates and category and
+gives the right number. The normal tests check the marking with a scripted AI, which is free. Asking the real AI costs a
+few cents and is only started by hand, with the "Chat quiz" workflow in the Actions tab.
