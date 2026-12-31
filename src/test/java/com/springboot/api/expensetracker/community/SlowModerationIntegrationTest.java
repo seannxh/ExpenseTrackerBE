@@ -61,7 +61,7 @@ class SlowModerationIntegrationTest {
                 assertTrue(answers.tryAcquire(20, TimeUnit.SECONDS));
             }
             if (broken) {
-                throw new LlmException("down");
+                throw new LlmException(LlmException.Reason.UNAVAILABLE, "down", null);
             }
             return new ChatCompletion("{\"verdict\":\"allow\",\"rule\":\"none\",\"reason\":\"fine\"}", List.of(), Map.of());
         });
@@ -76,8 +76,10 @@ class SlowModerationIntegrationTest {
 
     private String signUp(String name) throws Exception {
         String body = json.writeValueAsString(Map.of("name", name, "email", "s" + UUID.randomUUID() + "@example.com", "password", "Password1"));
-        return "Bearer " + mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body))
+        String who = "Bearer " + mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andReturn().getResponse().getCookie("session").getValue();
+        read(send(get("/profile"), who, null)); // their @username is made on first use
+        return who;
     }
 
     private MockHttpServletResponse send(MockHttpServletRequestBuilder request, String who, Object body) throws Exception {
