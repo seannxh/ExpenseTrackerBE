@@ -98,7 +98,9 @@ runs there any more. `Procfile` belongs to it too.
 ## Keeping the free service awake
 A free service sleeps after 15 minutes without traffic. `.github/workflows/keep-awake.yml` pings
 `/actuator/health` so the first visitor waits less often. It asks for every 10 minutes, but GitHub runs it only every few
-hours here, so the server still sleeps and nothing may depend on it. It is off. To turn it on, add a repository
+hours here, so the server still sleeps and nothing may depend on it. The nightly net worth save
+doesn't: when the server wakes, it first saves the nights it missed. Subscription emails (off by default) do go out only
+on days when it is awake at 9 AM Central. It is off. To turn it on, add a repository
 variable named `RENDER_HEALTH_URL` (Settings → Secrets and variables → Actions → Variables) set to
 `https://<your-service>.onrender.com/actuator/health`. Render's free plan doesn't forbid this, and one always-on service
 fits inside the 750 free instance hours a workspace gets each month (a month has at most 744 hours).

@@ -16,8 +16,8 @@ import java.util.List;
 
 /**
  * Keeps one net worth point per person per day for the chart. A point is saved whenever the net worth loads and
- * once a day by {@link NetWorthNightlyJob}. The free server sleeps, so the job can miss days; missing days stay
- * missing and are never made up. History starts the day this went live, because older totals were never saved.
+ * once a day by {@link NetWorthNightlyJob}. The free server sleeps, so the job can miss nights; {@link NetWorthCatchUp}
+ * saves those when it wakes. History starts with someone's first point: older totals were never saved.
  */
 @Service
 public class NetWorthHistoryService {
@@ -48,17 +48,38 @@ public class NetWorthHistoryService {
     public void record(Long userId, NetWorthResponse worth) {
         LocalDate day = today();
         NetWorthSnapshot point = snapshots.findByUserIdAndTakenOn(userId, day).orElseGet(NetWorthSnapshot::new);
+        try {
+            snapshots.save(point(point, userId, day, worth));
+        } catch (DataIntegrityViolationException e) {
+            // Two loads at the same moment both made today's point; the other one's is just as good.
+        }
+    }
+
+    /** Who has no point for last night. */
+    List<NetWorthSnapshotRepository.Latest> behind() {
+        return snapshots.findLastPointsBefore(today().minusDays(1));
+    }
+
+    /** Saves {@code worth} for every day after the last point up to yesterday, a year at most. Existing points stay. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    int fillMissed(NetWorthSnapshotRepository.Latest last, NetWorthResponse worth) {
+        LocalDate today = today();
+        LocalDate first = last.getDay().plusDays(1);
+        LocalDate oldest = today.minusYears(1);
+        List<NetWorthSnapshot> points = (first.isBefore(oldest) ? oldest : first).datesUntil(today)
+                .map(day -> point(new NetWorthSnapshot(), last.getUserId(), day, worth)).toList();
+        snapshots.saveAll(points);
+        return points.size();
+    }
+
+    private NetWorthSnapshot point(NetWorthSnapshot point, Long userId, LocalDate day, NetWorthResponse worth) {
         point.setUserId(userId);
         point.setTakenOn(day);
         point.setOwned(worth.owned());
         point.setOwed(worth.owed());
         point.setNet(worth.netWorth());
         point.setUpdatedAt(Instant.now(clock));
-        try {
-            snapshots.save(point);
-        } catch (DataIntegrityViolationException e) {
-            // Two loads at the same moment both made today's point; the other one's is just as good.
-        }
+        return point;
     }
 
     @Transactional(readOnly = true)
