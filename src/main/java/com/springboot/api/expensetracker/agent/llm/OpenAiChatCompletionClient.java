@@ -32,30 +32,34 @@ public class OpenAiChatCompletionClient implements ChatCompletionClient {
     private final RestTemplate restTemplate;
     private final String apiKey;
     private final String model;
+    private final String reasoningEffort;
     private final String completionsUrl;
 
     @Autowired
     public OpenAiChatCompletionClient(RestTemplateBuilder restTemplateBuilder,
                                       @Value("${openai.api.key:}") String apiKey,
-                                      @Value("${openai.model:gpt-4o-mini}") String model,
+                                      @Value("${openai.model:gpt-6-luna}") String model,
+                                      @Value("${openai.reasoning-effort:none}") String reasoningEffort,
                                       @Value("${openai.base-url:" + DEFAULT_BASE_URL + "}") String baseUrl) {
         this(restTemplateBuilder
                         .setConnectTimeout(Duration.ofSeconds(5))
                         .setReadTimeout(Duration.ofSeconds(30))
                         .build(),
-                apiKey, model, baseUrl.replaceAll("/+$", "") + "/chat/completions");
+                apiKey, model, reasoningEffort, baseUrl.replaceAll("/+$", "") + "/chat/completions");
     }
 
     /** Visible for testing: lets tests bind a MockRestServiceServer to the RestTemplate. */
-    OpenAiChatCompletionClient(RestTemplate restTemplate, String apiKey, String model) {
-        this(restTemplate, apiKey, model, COMPLETIONS_URL);
+    OpenAiChatCompletionClient(RestTemplate restTemplate, String apiKey, String model, String reasoningEffort) {
+        this(restTemplate, apiKey, model, reasoningEffort, COMPLETIONS_URL);
     }
 
-    private OpenAiChatCompletionClient(RestTemplate restTemplate, String apiKey, String model, String completionsUrl) {
+    private OpenAiChatCompletionClient(RestTemplate restTemplate, String apiKey, String model, String reasoningEffort,
+                                       String completionsUrl) {
         this.completionsUrl = completionsUrl;
         this.restTemplate = restTemplate;
         this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.model = model;
+        this.reasoningEffort = reasoningEffort == null ? "" : reasoningEffort.trim();
     }
 
     @Override
@@ -74,6 +78,10 @@ public class OpenAiChatCompletionClient implements ChatCompletionClient {
         body.put("model", model);
         body.put("messages", messages);
         body.put("temperature", 0.2);
+        if (!reasoningEffort.isEmpty()) {
+            // Tools and temperature only work here when the model doesn't think first, which also keeps answers cheap.
+            body.put("reasoning_effort", reasoningEffort);
+        }
         if (tools != null && !tools.isEmpty()) {
             body.put("tools", tools);
         }
@@ -92,8 +100,16 @@ public class OpenAiChatCompletionClient implements ChatCompletionClient {
         if (response == null || !(response.get("choices") instanceof List<?> choices) || choices.isEmpty()) {
             throw new LlmException(LlmException.Reason.UNAVAILABLE, "OpenAI returned no choices", null);
         }
+        logTokens(response.get("usage"));
         Map<String, Object> message = (Map<String, Object>) ((Map<String, Object>) choices.get(0)).get("message");
         return toCompletion(message);
+    }
+
+    /** Counts only, so the cost can be added up. */
+    private void logTokens(Object usage) {
+        if (usage instanceof Map<?, ?> u) {
+            log.info("openai.tokens model={} in={} out={}", model, u.get("prompt_tokens"), u.get("completion_tokens"));
+        }
     }
 
     @SuppressWarnings("unchecked")

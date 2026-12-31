@@ -11,7 +11,10 @@ on:
     inputs:
       model:
         description: The model to test
-        default: gpt-4o-mini
+        default: gpt-6-luna
+      reasoning:
+        description: Reasoning effort (empty for models older than GPT-5)
+        default: none
 
 permissions:
   contents: read
@@ -32,6 +35,7 @@ jobs:
           CHAT_QUIZ: real
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_MODEL: ${{ inputs.model }}
+          OPENAI_REASONING_EFFORT: ${{ inputs.reasoning }}
         run: |
           if [ -z "$OPENAI_API_KEY" ]; then
             echo "Add the OPENAI_API_KEY secret first (the top of this file says how)."

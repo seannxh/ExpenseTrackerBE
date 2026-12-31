@@ -56,7 +56,7 @@ flowchart LR
 | Web app | React 19, TypeScript, Vite, Tailwind CSS 4, Recharts, Axios |
 | API | Java 17, Spring Boot 3.5, Spring Security, Spring Data JPA |
 | Data | MySQL-compatible database (TiDB Cloud) in production with Flyway migrations, in-memory H2 in tests |
-| AI | Chat completions with tool calling and image input (default `gpt-4o-mini`) |
+| AI | Chat completions with tool calling and image input (default `gpt-6-luna`, with reasoning off) |
 | Banks | Plaid (Link and Transactions) |
 | Hosting | API on Render from the `deploy/render` branch, web app on Vercel from `main`. The old AWS deploy workflow is disabled |
 
