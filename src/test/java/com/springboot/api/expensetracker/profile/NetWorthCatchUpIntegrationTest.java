@@ -67,6 +67,7 @@ class NetWorthCatchUpIntegrationTest {
         a.setName("Savings");
         a.setValue(new BigDecimal(value));
         a.setCreatedAt(Instant.now());
+        a.setUpdatedAt(Instant.now());
         assets.save(a);
         return id;
     }
@@ -89,7 +90,7 @@ class NetWorthCatchUpIntegrationTest {
     @Test
     void savesEveryMissedNightOnceAndLeavesTodayToTheUsualSave() {
         LocalDate today = history.today();
-        Long user = userWith(AssetType.SAVINGS, "500.00");
+        Long user = userWith(AssetType.INVESTMENT, "500.00");
         point(user, today.minusDays(4), "450.00");
 
         assertEquals(3, catchUp.run());
@@ -105,9 +106,9 @@ class NetWorthCatchUpIntegrationTest {
     @Test
     void leavesPeopleAloneWhoAreUpToDateOrHaveNoHistory() {
         LocalDate today = history.today();
-        point(userWith(AssetType.SAVINGS, "1.00"), today.minusDays(1), "1.00");
-        point(userWith(AssetType.SAVINGS, "1.00"), today, "1.00");
-        Long neverLoaded = userWith(AssetType.SAVINGS, "1.00");
+        point(userWith(AssetType.INVESTMENT, "1.00"), today.minusDays(1), "1.00");
+        point(userWith(AssetType.INVESTMENT, "1.00"), today, "1.00");
+        Long neverLoaded = userWith(AssetType.INVESTMENT, "1.00");
         assertEquals(0, catchUp.run());
         assertEquals(0, points(neverLoaded).size());
     }
