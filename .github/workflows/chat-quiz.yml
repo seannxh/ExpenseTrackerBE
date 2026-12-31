@@ -1,0 +1,43 @@
+name: Chat quiz
+
+# Asks the real AI 30 questions about made-up expenses and scores its answers. Each run costs a few cents of the OpenAI
+# account, so it is only ever started by hand: Actions > Chat quiz > Run workflow.
+#
+# Before the first run: Settings > Secrets and variables > Actions > Secrets > New repository secret
+#   Name:  OPENAI_API_KEY
+# To test another model than the default, type its name when starting the run.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: The model to test
+        default: gpt-4o-mini
+
+permissions:
+  contents: read
+
+jobs:
+  quiz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Ask the AI
+        env:
+          CHAT_QUIZ: real
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ inputs.model }}
+        run: |
+          if [ -z "$OPENAI_API_KEY" ]; then
+            echo "Add the OPENAI_API_KEY secret first (the top of this file says how)."
+            exit 1
+          fi
+          mvn -B -ntp test -Dtest=ChatQuizRealRun
+      - name: Show the score
+        if: always()
+        run: cat target/chat-quiz.md >> "$GITHUB_STEP_SUMMARY" || true
